@@ -1,0 +1,312 @@
+"""Offline checks: database, prompts, keyboards, text formatting, handler wiring."""
+
+from __future__ import annotations
+
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+from telegram.ext import Application
+
+from app.ai.prompt import build_system_prompt, conversation_title, to_contents
+from app.config import Config
+from app.constants import FEATURES, LENGTHS, MODELS, PERSONAS, STYLES
+from app.db import Database
+from app.handlers import register_all
+from app.handlers.menu import PATTERN
+from app.keyboards import (
+    chat_actions,
+    features_menu,
+    history_menu,
+    language_menu,
+    length_menu,
+    main_menu,
+    model_menu,
+    owner_menu,
+    persona_menu,
+    settings_menu,
+    style_menu,
+)
+from app.services import build_services
+from app.texts import TEXTS, t
+from app.ui import split_text, strip_tags, to_telegram_html
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def make_config(tmp: str) -> Config:
+    return Config(
+        bot_token="123456:TESTTOKEN",
+        gemini_api_key="test-key-0123456789abcdef",
+        owner_id=555,
+        bot_name="MARWAN AI",
+        default_model="gemini-4-hydrogen",
+        fallback_model="gemini-3.5-flash-lite",
+        db_path=Path(tmp) / "test.db",
+        default_language="ar",
+        timezone="Africa/Cairo",
+        log_level="INFO",
+        port=None,
+        support_link="",
+    )
+
+
+class DatabaseTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = Database(Path(self.tmp.name) / "bot.db")
+        self.config = make_config(self.tmp.name)
+        self.svc = build_services(self.config, self.db, gemini=None)
+
+    def tearDown(self) -> None:
+        self.db.close()
+        self.tmp.cleanup()
+
+    def test_user_lifecycle(self) -> None:
+        user = self.db.upsert_user(42, "marwan", "مروان")
+        self.assertEqual(user["user_id"], 42)
+        self.assertEqual(user["language"], "ar")
+        self.assertEqual(user["persona"], "default")
+        self.db.update_user(42, persona="programmer", answer_length="long")
+        again = self.db.get_user(42)
+        self.assertEqual(again["persona"], "programmer")
+        self.assertEqual(again["answer_length"], "long")
+        self.db.block_user(42, "spam")
+        self.assertEqual(self.db.get_user(42)["is_blocked"], 1)
+        self.db.unblock_user(42)
+        self.assertEqual(self.db.get_user(42)["is_blocked"], 0)
+        self.assertEqual(self.db.count_users(), 1)
+        self.assertEqual(self.db.count_blocked(), 0)
+
+    def test_conversations_and_messages(self) -> None:
+        self.db.upsert_user(1, "a", "A")
+        conv_id = self.db.create_conversation(1, "أول محادثة")
+        self.db.add_message(1, conv_id, "user", "ازيك")
+        self.db.add_message(1, conv_id, "assistant", "أهلاً بيك", "gemini-4-hydrogen")
+        rows = self.db.get_messages(conv_id, 10)
+        self.assertEqual([row["role"] for row in rows], ["user", "assistant"])
+        self.assertEqual(self.db.get_last_message(conv_id, "assistant")["content"], "أهلاً بيك")
+        self.assertEqual(self.db.count_messages(), 1)
+        self.assertEqual(self.db.get_user(1)["messages_count"], 1)
+
+        second = self.db.create_conversation(1, "تانية")
+        active = self.db.get_active_conversation(1)
+        self.assertEqual(active["id"], second)
+        self.assertEqual(self.db.count_conversations(1), 2)
+
+        found = self.db.search_messages(1, "ازيك")
+        self.assertEqual(len(found), 1)
+        self.assertEqual(self.db.search_messages(1, "غير موجود"), [])
+
+        self.db.delete_conversation(conv_id, 1)
+        self.assertIsNone(self.db.get_conversation(conv_id, 1))
+        self.db.delete_all_conversations(1)
+        self.assertEqual(self.db.count_conversations(1), 0)
+
+    def test_favorites_usage_counters(self) -> None:
+        self.db.upsert_user(7, None, "Seven")
+        fav_id = self.db.add_favorite(7, "إجابة مهمة")
+        self.assertEqual(self.db.count_favorites(7), 1)
+        self.assertEqual(self.db.list_favorites(7)[0]["content"], "إجابة مهمة")
+        self.db.delete_favorite(fav_id, 7)
+        self.assertEqual(self.db.count_favorites(7), 0)
+
+        self.assertEqual(self.db.bump_usage(7), 1)
+        self.assertEqual(self.db.bump_usage(7), 2)
+        self.assertEqual(self.db.get_usage(7), 2)
+
+        self.db.bump_ai_requests(7)
+        self.assertEqual(self.db.get_counter("ai_requests"), 1)
+
+        self.db.log_admin(555, "ban", "7")
+        self.db.log_error(7, "handler", "boom")
+        self.assertEqual(len(self.db.recent_admin_logs()), 1)
+        self.assertEqual(len(self.db.recent_errors()), 1)
+        stats = self.db.stats_summary()
+        self.assertEqual(stats["total_users"], 1)
+        self.assertTrue(self.db.health_check())
+
+    def test_services_settings(self) -> None:
+        svc = self.svc
+        self.assertEqual(svc.settings.model(), "gemini-4-hydrogen")
+        svc.settings.set_model("gemini-3.5-flash-lite")
+        self.assertEqual(svc.settings.model(), "gemini-3.5-flash-lite")
+        self.assertTrue(svc.settings.feature_enabled("chat"))
+        self.assertFalse(svc.settings.feature_enabled("images"))
+        svc.settings.set_feature("images", True)
+        self.assertTrue(svc.settings.feature_enabled("images"))
+        svc.settings.set_maintenance(True)
+        self.assertTrue(svc.settings.maintenance())
+        svc.settings.set_maintenance(False)
+        self.assertFalse(svc.settings.maintenance())
+        self.assertEqual(svc.settings.max_context_messages(), 20)
+        self.assertEqual(svc.settings.daily_limit(), 60)
+
+    def test_owner_and_limits(self) -> None:
+        svc = self.svc
+        svc.users.register(type("U", (), {"id": 555, "username": None, "first_name": "Owner"})())
+        svc.users.register(type("U", (), {"id": 9, "username": "x", "first_name": "X"})())
+        self.assertTrue(svc.users.is_owner(555))
+        self.assertFalse(svc.users.is_owner(9))
+        svc.settings.set("daily_limit", "2")
+        for _ in range(2):
+            allowed, _, _ = svc.users.can_send_request(9)
+            self.assertTrue(allowed)
+            svc.users.count_request(9)
+        allowed, used, limit = svc.users.can_send_request(9)
+        self.assertFalse(allowed)
+        self.assertEqual((used, limit), (2, 2))
+        self.assertTrue(svc.users.can_send_request(555)[0])
+
+    def test_memory_toggle_shapes_context(self) -> None:
+        svc = self.svc
+        user = svc.users.register(type("U", (), {"id": 3, "username": None, "first_name": "N"})())
+        conv = svc.convs.active(3)
+        svc.convs.add_user(3, int(conv["id"]), "أول سؤال")
+        svc.convs.add_assistant(3, int(conv["id"]), "أول رد")
+        svc.convs.add_user(3, int(conv["id"]), "تاني سؤال")
+        full = svc.convs.history(user, int(conv["id"]))
+        self.assertEqual(len(full), 3)
+        user["memory_enabled"] = 0
+        short = svc.convs.history(user, int(conv["id"]))
+        self.assertEqual(short, [("user", "تاني سؤال")])
+
+
+class PromptTests(unittest.TestCase):
+    def test_every_persona_builds(self) -> None:
+        for lang in ("ar", "en"):
+            for key in PERSONAS:
+                user = {"language": lang, "persona": key, "style": "normal", "answer_length": "medium"}
+                prompt = build_system_prompt(user, "MARWAN AI", "gemini-4-hydrogen")
+                self.assertIn("MARWAN AI", prompt)
+                self.assertGreater(len(prompt), 100)
+                self.assertIn(PERSONAS[key]["prompt_ar" if lang == "ar" else "prompt_en"], prompt)
+            for key in STYLES:
+                user = {"language": lang, "persona": "default", "style": key, "answer_length": "short"}
+                self.assertIn(STYLES[key]["prompt_ar" if lang == "ar" else "prompt_en"], build_system_prompt(user, "B", "m"))
+            for key in LENGTHS:
+                user = {"language": lang, "persona": "default", "style": "normal", "answer_length": key}
+                self.assertIn(
+                    LENGTHS[key]["instruction_ar" if lang == "ar" else "instruction_en"],
+                    build_system_prompt(user, "B", "m"),
+                )
+
+    def test_to_contents_merges_and_starts_with_user(self) -> None:
+        contents = to_contents([("assistant", "قديم"), ("user", "أ"), ("user", "ب"), ("assistant", "ج")])
+        self.assertEqual(contents[0].role, "user")
+        self.assertEqual(len(contents), 2)
+        self.assertEqual(len(contents[0].parts), 2)
+        self.assertEqual(contents[1].role, "model")
+        self.assertEqual(to_contents([]), [])
+
+    def test_titles(self) -> None:
+        self.assertEqual(conversation_title("  سؤال   طويل  "), "سؤال طويل")
+        self.assertEqual(len(conversation_title("ا" * 100)), 48)
+
+
+class KeyboardTests(unittest.TestCase):
+    def all_keyboards(self) -> list:
+        convs = [{"id": 1, "title": "محادثة"}]
+        favs = [{"id": 1, "content": "نص"}]
+        user = {"memory_enabled": 1, "persona": "default"}
+        return [
+            main_menu("ar"),
+            main_menu("ar", True),
+            main_menu("en"),
+            chat_actions("ar"),
+            persona_menu("default"),
+            style_menu("normal"),
+            length_menu("medium"),
+            language_menu("ar"),
+            settings_menu(user),
+            history_menu(convs, "ar", 0, True),
+            owner_menu("ar"),
+            model_menu("gemini-4-hydrogen"),
+            features_menu({"chat": True, "images": False}),
+        ]
+
+    def test_callback_data_is_routable(self) -> None:
+        for markup in self.all_keyboards():
+            for row in markup.inline_keyboard:
+                for button in row:
+                    data = button.callback_data or ""
+                    self.assertLessEqual(len(data.encode()), 64, data)
+                    self.assertRegex(data, PATTERN)
+
+    def test_owner_button_only_for_owner(self) -> None:
+        flat = [b.callback_data for row in main_menu("ar").inline_keyboard for b in row]
+        self.assertNotIn("owner:home", flat)
+        flat_owner = [b.callback_data for row in main_menu("ar", True).inline_keyboard for b in row]
+        self.assertIn("owner:home", flat_owner)
+
+
+class TextTests(unittest.TestCase):
+    def test_html_conversion(self) -> None:
+        out = to_telegram_html("**عريض** و`كود` و<script>")
+        self.assertIn("<b>عريض</b>", out)
+        self.assertIn("<code>كود</code>", out)
+        self.assertIn("&lt;script&gt;", out)
+        self.assertNotIn("<script>", out)
+
+    def test_code_fence(self) -> None:
+        out = to_telegram_html("```python\nprint('a < b')\n```")
+        self.assertIn("<pre>", out)
+        self.assertIn("&lt;", out)
+
+    def test_unbalanced_markup_falls_back(self) -> None:
+        out = to_telegram_html("**نص مفتوح")
+        self.assertNotIn("<b>", out)
+
+    def test_split(self) -> None:
+        text = "\n\n".join(["فقرة " * 40] * 30)
+        parts = split_text(text, 500)
+        self.assertGreater(len(parts), 1)
+        for part in parts:
+            self.assertLessEqual(len(part), 500)
+        self.assertEqual("".join(parts).count("فقرة"), text.count("فقرة"))
+
+    def test_strip_tags(self) -> None:
+        self.assertEqual(strip_tags("<b>x</b> <i>y</i>"), "x y")
+
+    def test_all_used_keys_exist(self) -> None:
+        pattern = re.compile(r'\bt\(\s*"([a-z0-9_]+)"')
+        used: set[str] = set()
+        for path in (ROOT / "app").rglob("*.py"):
+            used.update(pattern.findall(path.read_text(encoding="utf-8")))
+        for key in sorted(used):
+            self.assertIn(key, TEXTS["ar"], f"missing Arabic text: {key}")
+            self.assertIn(key, TEXTS["en"], f"missing English text: {key}")
+
+    def test_texts_format_cleanly(self) -> None:
+        for key, template in TEXTS["ar"].items():
+            self.assertIsInstance(t(key, "ar"), str)
+            self.assertIn(key, TEXTS["en"])
+            placeholders = re.findall(r"{(\w+)}", template)
+            self.assertEqual(set(placeholders), set(re.findall(r"{(\w+)}", TEXTS["en"][key])), key)
+
+
+class WiringTests(unittest.TestCase):
+    def test_application_registers_handlers(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        config = make_config(tmp.name)
+        db = Database(Path(tmp.name) / "w.db")
+        self.addCleanup(db.close)
+        app = Application.builder().token("123456:TESTTOKEN").build()
+        app.bot_data["services"] = build_services(config, db, gemini=None)
+        app.bot_data["version"] = "1.0.0"
+        register_all(app)
+        handlers = app.handlers[0]
+        self.assertGreaterEqual(len(handlers), 20)
+        self.assertTrue(any(getattr(h, "callback", None) is not None for h in handlers))
+
+    def test_models_are_free_text_models(self) -> None:
+        for model in MODELS:
+            self.assertTrue(model.startswith("gemini-"))
+            self.assertNotIn("image", model)
+        self.assertTrue(all(FEATURES[key]["available"] for key in ("chat", "history", "memory")))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,313 @@
+"""End-to-end simulation of the handlers with fake Telegram objects and a fake Gemini."""
+
+from __future__ import annotations
+
+import asyncio
+import tempfile
+import unittest
+from pathlib import Path
+
+from app.ai.gemini import AIKeyError, AIResult
+from app.config import Config
+from app.db import Database
+from app.handlers import chat, common, favorites, history, menu, owner, settings
+from app.services import build_services
+
+
+class FakeChat:
+    def __init__(self) -> None:
+        self.actions: list[str] = []
+
+    async def send_action(self, action, **kwargs):
+        self.actions.append(str(action))
+
+
+class FakeMessage:
+    def __init__(self, text: str = "", chat: FakeChat | None = None) -> None:
+        self.text = text
+        self.chat = chat or FakeChat()
+        self.replies: list[tuple[str, dict]] = []
+
+    async def reply_text(self, text: str, **kwargs):
+        self.replies.append((text, kwargs))
+        return FakeMessage(text=text, chat=self.chat)
+
+
+class FakeUser:
+    def __init__(self, user_id: int, first_name: str = "Tester", username: str | None = None) -> None:
+        self.id = user_id
+        self.first_name = first_name
+        self.username = username
+        self.is_bot = False
+
+
+class FakeQuery:
+    def __init__(self, data: str, message: FakeMessage) -> None:
+        self.data = data
+        self.message = message
+        self.answers: list[str | None] = []
+        self.edited: tuple[str, dict] | None = None
+
+    async def answer(self, text: str | None = None, show_alert: bool = False) -> None:
+        self.answers.append(text)
+
+    async def edit_message_text(self, text: str, **kwargs):
+        self.edited = (text, kwargs)
+        return FakeMessage(text=text)
+
+
+class FakeUpdate:
+    def __init__(self, user: FakeUser, message: FakeMessage | None = None, query: FakeQuery | None = None):
+        self.effective_user = user
+        self.callback_query = query
+        self.effective_message = message or (query.message if query else None)
+
+
+class FakeBot:
+    def __init__(self) -> None:
+        self.messages: list[tuple[int, str]] = []
+
+    async def send_message(self, chat_id, text, **kwargs):
+        self.messages.append((int(chat_id), text))
+        return FakeMessage(text=text)
+
+
+class FakeContext:
+    def __init__(self, services) -> None:
+        self.bot_data = {"services": services, "version": "1.0.0"}
+        self.user_data: dict = {}
+        self.args: list[str] = []
+        self.bot = FakeBot()
+        self.error: BaseException | None = None
+
+
+class FakeGemini:
+    def __init__(self, text: str = "أهلاً، ده رد تجريبي", error: BaseException | None = None) -> None:
+        self.text = text
+        self.error = error
+        self.calls: list[dict] = []
+
+    async def generate(self, contents, system_instruction, max_output_tokens=4096, temperature=None, model=None):
+        self.calls.append(
+            {
+                "contents": contents,
+                "system": system_instruction,
+                "max_tokens": max_output_tokens,
+                "model": model,
+            }
+        )
+        if self.error is not None:
+            raise self.error
+        return AIResult(self.text, model or "fake", False)
+
+
+def make_config(tmp: str, owner_id: int | None = 555) -> Config:
+    return Config(
+        bot_token="123456:TESTTOKEN",
+        gemini_api_key="test-key-0123456789abcdef",
+        owner_id=owner_id,
+        bot_name="MARWAN AI",
+        default_model="gemini-4-hydrogen",
+        fallback_model="gemini-3.5-flash-lite",
+        db_path=Path(tmp) / "flow.db",
+        default_language="ar",
+        timezone="Africa/Cairo",
+        log_level="INFO",
+        port=None,
+        support_link="",
+    )
+
+
+class FlowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.config = make_config(self.tmp.name)
+        self.db = Database(Path(self.tmp.name) / "flow.db")
+        self.gemini = FakeGemini()
+        self.svc = build_services(self.config, self.db, self.gemini)
+        self.context = FakeContext(self.svc)
+        self.user = FakeUser(555, "مروان", "marwan")
+        self.other = FakeUser(777, "زائر")
+        self.loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(self.loop)
+
+    def tearDown(self) -> None:
+        self.loop.close()
+        self.db.close()
+        self.tmp.cleanup()
+
+    def run_async(self, coro):
+        return self.loop.run_until_complete(coro)
+
+    # ------------------------------------------------------------------ tests
+    def test_start_creates_user_and_menu(self) -> None:
+        message = FakeMessage("/start")
+        update = FakeUpdate(self.user, message)
+        self.run_async(common.start(update, self.context))
+        self.assertTrue(message.replies)
+        text, kwargs = message.replies[-1]
+        self.assertIn("MARWAN AI", text)
+        self.assertIsNotNone(kwargs.get("reply_markup"))
+        self.assertIsNotNone(self.svc.users.get(555))
+
+    def test_text_message_gets_answer_and_is_stored(self) -> None:
+        message = FakeMessage("اشرحلي الجاذبية")
+        update = FakeUpdate(self.other, message)
+        self.run_async(chat.handle_text(update, self.context))
+
+        self.assertEqual(len(self.gemini.calls), 1)
+        self.assertEqual(message.replies[-1][0], "أهلاً، ده رد تجريبي")
+        self.assertIsNotNone(message.replies[-1][1].get("reply_markup"))
+
+        conv = self.svc.db.get_active_conversation(777)
+        rows = self.svc.db.get_messages(int(conv["id"]), 10)
+        self.assertEqual([row["role"] for row in rows], ["user", "assistant"])
+        self.assertEqual(conv["title"], "اشرحلي الجاذبية")
+        self.assertEqual(self.svc.db.get_usage(777), 1)
+
+    def test_second_message_sends_context(self) -> None:
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("أول سؤال")), self.context))
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("تاني سؤال")), self.context))
+        contents = self.gemini.calls[-1]["contents"]
+        self.assertEqual(len(contents), 3)
+        self.assertEqual(contents[0].role, "user")
+        self.assertEqual(contents[-1].role, "user")
+
+    def test_persona_reaches_the_system_prompt(self) -> None:
+        query = FakeQuery("persona:set:programmer", FakeMessage())
+        self.run_async(menu.route(FakeUpdate(self.other, query=query), self.context))
+        self.assertEqual(self.svc.users.get(777)["persona"], "programmer")
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("اكتب كود")), self.context))
+        self.assertIn("مبرمج خبير", self.gemini.calls[-1]["system"])
+
+    def test_regenerate_replaces_last_answer(self) -> None:
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("سؤال")), self.context))
+        query = FakeQuery("act:regen", FakeMessage())
+        self.run_async(menu.route(FakeUpdate(self.other, query=query), self.context))
+        conv = self.svc.db.get_active_conversation(777)
+        live = [row for row in self.svc.db.get_messages(int(conv["id"]), 10) if row["role"] == "assistant"]
+        self.assertEqual(len(live), 1)
+        self.assertEqual(len(self.gemini.calls), 2)
+
+    def test_continue_adds_instruction_without_storing_it(self) -> None:
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("احكي قصة")), self.context))
+        self.run_async(menu.route(FakeUpdate(self.other, query=FakeQuery("act:cont", FakeMessage())), self.context))
+        last_contents = self.gemini.calls[-1]["contents"]
+        self.assertEqual(last_contents[-1].role, "user")
+        conv = self.svc.db.get_active_conversation(777)
+        users = [row for row in self.svc.db.get_messages(int(conv["id"]), 20) if row["role"] == "user"]
+        self.assertEqual(len(users), 1)
+
+    def test_daily_limit_stops_requests(self) -> None:
+        self.svc.settings.set("daily_limit", "1")
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("واحد")), self.context))
+        message = FakeMessage("اتنين")
+        self.run_async(chat.handle_text(FakeUpdate(self.other, message), self.context))
+        self.assertEqual(len(self.gemini.calls), 1)
+        self.assertIn("حد", message.replies[-1][0] + " " + str(message.replies[-1][1]))
+
+    def test_blocked_user_is_refused(self) -> None:
+        self.svc.users.register(self.other)
+        self.db.block_user(777, "test")
+        message = FakeMessage("مرحبا")
+        self.run_async(chat.handle_text(FakeUpdate(self.other, message), self.context))
+        self.assertEqual(len(self.gemini.calls), 0)
+        self.assertIn("محظور", message.replies[-1][0])
+
+    def test_maintenance_blocks_users_but_not_owner(self) -> None:
+        self.svc.settings.set_maintenance(True)
+        blocked = FakeMessage("مرحبا")
+        self.run_async(chat.handle_text(FakeUpdate(self.other, blocked), self.context))
+        self.assertIn("الصيانة", blocked.replies[-1][0])
+        self.run_async(chat.handle_text(FakeUpdate(self.user, FakeMessage("مرحبا")), self.context))
+        self.assertEqual(len(self.gemini.calls), 1)
+
+    def test_owner_panel_is_guarded(self) -> None:
+        intruder = FakeMessage("/admin")
+        self.run_async(owner.panel(FakeUpdate(self.other, intruder), self.context))
+        self.assertIn("للمالك", intruder.replies[-1][0])
+
+        boss = FakeMessage("/admin")
+        self.run_async(owner.panel(FakeUpdate(self.user, boss), self.context))
+        self.assertIn("لوحة التحكم", boss.replies[-1][0])
+
+    def test_owner_ban_command(self) -> None:
+        self.svc.users.register(self.other)
+        self.context.args = ["777"]
+        self.run_async(owner.ban(FakeUpdate(self.user, FakeMessage("/ban 777")), self.context))
+        self.assertEqual(self.db.get_user(777)["is_blocked"], 1)
+        self.run_async(owner.unban(FakeUpdate(self.user, FakeMessage("/unban 777")), self.context))
+        self.assertEqual(self.db.get_user(777)["is_blocked"], 0)
+
+    def test_locked_buttons_explain_the_free_tier(self) -> None:
+        query = FakeQuery("lock:google_search", FakeMessage())
+        self.run_async(menu.route(FakeUpdate(self.other, query=query), self.context))
+        text = query.edited[0]
+        self.assertIn("جوجل", text)
+        self.assertIn("المفتاح المجاني", text)
+
+    def test_history_and_favorites(self) -> None:
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("سؤال مهم")), self.context))
+        self.run_async(menu.route(FakeUpdate(self.other, query=FakeQuery("menu:history", FakeMessage())), self.context))
+        self.run_async(
+            FakeUpdate(self.other, query=FakeQuery("hist:open:1", FakeMessage()))
+        ) if False else None
+        conv = self.svc.db.get_active_conversation(777)
+        query = FakeQuery(f"hist:open:{conv['id']}", FakeMessage())
+        self.run_async(menu.route(FakeUpdate(self.other, query=query), self.context))
+        self.assertIn("سؤال مهم", query.edited[0])
+
+        self.run_async(menu.route(FakeUpdate(self.other, query=FakeQuery("act:fav", FakeMessage())), self.context))
+        self.assertEqual(self.db.count_favorites(777), 1)
+        query = FakeQuery("menu:fav", FakeMessage())
+        self.run_async(menu.route(FakeUpdate(self.other, query=query), self.context))
+        self.assertIn("المفضلة", query.edited[0])
+
+    def test_new_chat_resets_context(self) -> None:
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("قديم")), self.context))
+        self.run_async(menu.route(FakeUpdate(self.other, query=FakeQuery("hist:new", FakeMessage())), self.context))
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("جديد")), self.context))
+        self.assertEqual(len(self.gemini.calls[-1]["contents"]), 1)
+
+    def test_search_flow(self) -> None:
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("الفيزياء سهلة")), self.context))
+        self.run_async(menu.route(FakeUpdate(self.other, query=FakeQuery("hist:search", FakeMessage())), self.context))
+        self.assertEqual(self.context.user_data.get("pending"), "search")
+        query = FakeQuery("", FakeMessage())
+        message = FakeMessage("الفيزياء")
+        update = FakeUpdate(self.other, message)
+        self.run_async(chat.handle_text(update, self.context))
+        self.assertNotIn("pending", self.context.user_data)
+
+    def test_ai_key_error_is_explained(self) -> None:
+        self.gemini.error = AIKeyError("API key not valid")
+        message = FakeMessage("سؤال")
+        self.run_async(chat.handle_text(FakeUpdate(self.other, message), self.context))
+        self.assertIn("المفتاح", message.replies[-1][0])
+        self.assertEqual(self.svc.db.get_usage(777), 0)
+
+    def test_settings_and_memory_toggle(self) -> None:
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("واحد")), self.context))
+        self.run_async(menu.route(FakeUpdate(self.other, query=FakeQuery("mem:toggle", FakeMessage())), self.context))
+        self.assertEqual(self.svc.users.get(777)["memory_enabled"], 0)
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("اتنين")), self.context))
+        self.assertEqual(len(self.gemini.calls[-1]["contents"]), 1)
+
+    def test_owner_toggles_features(self) -> None:
+        query = FakeQuery("owner:feat:chat", FakeMessage())
+        self.run_async(menu.route(FakeUpdate(self.user, query=query), self.context))
+        self.assertFalse(self.svc.settings.feature_enabled("chat"))
+        message = FakeMessage("مرحبا")
+        self.run_async(chat.handle_text(FakeUpdate(self.other, message), self.context))
+        self.assertIn("مقفولة", message.replies[-1][0])
+
+    def test_delete_my_data(self) -> None:
+        self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("سؤال")), self.context))
+        self.run_async(menu.route(FakeUpdate(self.other, query=FakeQuery("menu:deldata", FakeMessage())), self.context))
+        self.run_async(menu.route(FakeUpdate(self.other, query=FakeQuery("menu:deldata:yes", FakeMessage())), self.context))
+        self.assertEqual(self.svc.db.count_conversations(777), 0)
+        self.assertEqual(self.svc.db.count_favorites(777), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

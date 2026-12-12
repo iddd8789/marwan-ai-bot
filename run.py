@@ -1,0 +1,141 @@
+"""Start MARWAN AI.
+
+    python run.py
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+from telegram import BotCommand, Update
+from telegram.error import InvalidToken
+from telegram.ext import Application
+
+from app import __version__
+from app.ai.gemini import GeminiService
+from app.config import Config, ConfigError, load_config
+from app.db import Database
+from app.handlers import register_all
+from app.services import build_services
+
+COMMANDS = [
+    ("start", "بدء البوت"),
+    ("menu", "القائمة الرئيسية"),
+    ("new", "محادثة جديدة"),
+    ("history", "سجل المحادثات"),
+    ("fav", "المفضلة"),
+    ("settings", "الإعدادات"),
+    ("persona", "تغيير الشخصية"),
+    ("language", "لغة البوت"),
+    ("help", "مساعدة"),
+    ("about", "عن البوت"),
+    ("admin", "لوحة التحكم (للمالك)"),
+    ("stats", "إحصائيات (للمالك)"),
+    ("users", "المستخدمين (للمالك)"),
+    ("user", "بيانات مستخدم (للمالك)"),
+    ("ban", "حظر مستخدم (للمالك)"),
+    ("unban", "فك الحظر (للمالك)"),
+    ("maintenance", "وضع الصيانة (للمالك)"),
+    ("unmaintenance", "إلغاء الصيانة (للمالك)"),
+    ("model", "الموديل (للمالك)"),
+    ("setmodel", "تغيير الموديل (للمالك)"),
+    ("features", "المميزات (للمالك)"),
+    ("logs", "الأخطاء (للمالك)"),
+]
+
+logger = logging.getLogger("marwan_ai")
+
+
+def setup_logging(config: Config) -> None:
+    config.log_dir.mkdir(parents=True, exist_ok=True)
+    level = getattr(logging, config.log_level.upper(), logging.INFO)
+    formatter = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    console = logging.StreamHandler(sys.stdout)
+    console.setFormatter(formatter)
+    file_handler = logging.FileHandler(config.log_dir / "bot.log", encoding="utf-8")
+    file_handler.setFormatter(formatter)
+    logging.basicConfig(level=level, handlers=[console, file_handler], force=True)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def start_health_server(port: int) -> None:
+    """Render (and other hosts) need an open port; polling bots otherwise look dead."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+            body = b"MARWAN AI is running"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: object) -> None:
+            return
+
+    server = HTTPServer(("0.0.0.0", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    logger.info("Health server on port %s", port)
+
+
+async def post_init(application: Application) -> None:
+    await application.bot.set_my_commands([BotCommand(name, desc) for name, desc in COMMANDS])
+    me = await application.bot.get_me()
+    logger.info("MARWAN AI is up as @%s", me.username)
+    owner = application.bot_data["services"].config.owner_id
+    if owner is None:
+        logger.warning("OWNER_ID is empty: nobody can use the owner panel. Get your id with /whoami.")
+
+
+def main() -> int:
+    try:
+        config = load_config()
+    except ConfigError as exc:
+        print(f"\n❌ {exc}\n", file=sys.stderr)
+        return 2
+
+    setup_logging(config)
+    logger.info("Starting MARWAN AI v%s", __version__)
+
+    db = Database(config.db_path, config.timezone)
+    gemini = GeminiService(
+        api_key=config.gemini_api_key,
+        default_model=config.default_model,
+        fallback_model=config.fallback_model,
+    )
+    application = (
+        Application.builder()
+        .token(config.bot_token)
+        .concurrent_updates(True)
+        .post_init(post_init)
+        .build()
+    )
+    application.bot_data["services"] = build_services(config, db, gemini)
+    application.bot_data["version"] = __version__
+    register_all(application)
+
+    if config.port:
+        start_health_server(config.port)
+
+    try:
+        application.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
+    except InvalidToken:
+        print(
+            "\n❌ تليجرام رفض التوكن. راجع BOT_TOKEN في .env (هاته تاني من @BotFather).\n"
+            "Telegram rejected the token: check BOT_TOKEN in .env.",
+            file=sys.stderr,
+        )
+        return 1
+    except KeyboardInterrupt:
+        logger.info("Stopped by the user.")
+    finally:
+        db.close()
+        logger.info("Stopped.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

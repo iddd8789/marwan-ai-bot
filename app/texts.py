@@ -1,0 +1,334 @@
+"""All user-facing text, in Arabic and English."""
+
+from __future__ import annotations
+
+TEXTS: dict[str, dict[str, str]] = {
+    "ar": {
+        "welcome": (
+            "🤖 <b>أهلاً {name} في {bot_name}</b>\n\n"
+            "أنا مساعد ذكي شغال على Google Gemini. ابعتلي أي سؤال أو كلام وأنا أرد.\n\n"
+            "أقدر أساعدك في: الشرح والتعليم، البرمجة والأكواد، الترجمة، الكتابة والتلخيص، "
+            "وحل المسائل.\n\n"
+            "من القائمة تحت تقدر تغيّر الشخصية واللغة وأسلوب الرد، وتشوف سجل محادثاتك."
+        ),
+        "welcome_back": "🤖 أهلاً بيك تاني يا {name}.\n\nابعت رسالتك أو اختار من القائمة.",
+        "help": (
+            "❓ <b>مساعدة</b>\n\n"
+            "ابعت أي رسالة عادية وأنا أرد عليها.\n\n"
+            "<b>الأوامر:</b>\n"
+            "/menu القائمة الرئيسية\n"
+            "/new محادثة جديدة\n"
+            "/history سجل المحادثات\n"
+            "/fav المفضلة\n"
+            "/settings الإعدادات\n"
+            "/persona تغيير الشخصية\n"
+            "/language اللغة\n"
+            "/cancel إلغاء أي خطوة\n"
+            "/about عن البوت\n\n"
+            "<b>أزرار تحت كل رد:</b>\n"
+            "🔄 إعادة توليد • ➡️ إكمال • ✂️ اختصار • 🔬 شرح • 📋 نسخ • ⭐ حفظ"
+        ),
+        "menu_title": "🏠 <b>القائمة الرئيسية</b>\n\nاختار من تحت:",
+        "choose": "اختار من تحت:",
+        "back": "🔙 رجوع",
+        "main_menu": "🏠 القائمة",
+        "cancel_done": "✅ تمام، اتلغت.",
+        "done": "✅ تم.",
+        "about": (
+            "ℹ️ <b>{bot_name}</b>\n\n"
+            "بوت ذكاء اصطناعي على تليجرام شغال بـ Google Gemini.\n"
+            "الإصدار: {version}\n"
+            "الموديل الحالي: <code>{model}</code>\n\n"
+            "مميزات مش متاحة على المفتاح المجاني: توليد الصور، والبحث في جوجل."
+        ),
+        "error_generic": "⚠️ حصل خطأ غير متوقع. جرّب تاني بعد شوية.",
+        "error_rate_limit": (
+            "⏳ جيميناي مشغول دلوقتي أو وصلنا لحد الطلبات المسموح في الدقيقة.\n"
+            "استنى نص دقيقة وجرّب تاني."
+        ),
+        "error_key": "🔑 مفتاح Gemini غلط أو مش مفعّل. المالك محتاج يظبط المفتاح.",
+        "error_model": "🧩 الموديل المطلوب مش موجود على المفتاح ده. جرّب /model تختار موديل تاني.",
+        "error_safety": "🚫 جيميناي رفض يرد على الرسالة دي. جرّب تصيغها بشكل تاني.",
+        "error_empty": "🤔 مجاش رد من الموديل. جرّب تاني.",
+        "error_network": "🌐 في مشكلة في الاتصال بجيميناي. جرّب تاني بعد شوية.",
+        "error_too_long": "✂️ الرد طويل أوي فاتقطع. تقدر تدوس ➡️ إكمال وأنا أكمل.",
+        "blocked": "🚫 حسابك محظور من استخدام البوت.",
+        "maintenance": "🛠 البوت في وضع الصيانة دلوقتي. جرّب تاني بعد شوية.",
+        "feature_disabled": "🔒 الميزة دي مقفولة دلوقتي من إدارة البوت.",
+        "limit_reached": "⏳ وصلت لحد {limit} طلب في اليوم. المحاولة تاني بكرة إن شاء الله.",
+        "chat_new": "🆕 بدأنا محادثة جديدة. السياق القديم مش هيأثر على الردود.",
+        "chat_deleted": "🗑 المحادثة اتمسحت.",
+        "actions_hint": "تقدر تكمل من الأزرار تحت 👇",
+        "copy_hint": "📋 الرسالة دي جاهزة للنسخ، دوس عليها مطولاً أو على أيقونة النسخ.",
+        "nothing_to_regenerate": "مفيش رد سابق أعيده. ابعت سؤالك الأول.",
+        "regenerate_done": "🔄 عملت الرد تاني:",
+        "persona_title": "🎭 <b>اختار شخصية المساعد</b>\n\nالحالية: {current}",
+        "persona_set": "✅ الشخصية بقت: {value}",
+        "style_title": "🗣 <b>اختار أسلوب الرد</b>\n\nالحالي: {current}",
+        "style_set": "✅ الأسلوب بقى: {value}",
+        "length_title": "📏 <b>اختار طول الرد</b>\n\nالحالي: {current}",
+        "length_set": "✅ الطول بقى: {value}",
+        "language_title": "🌍 <b>اختار لغة البوت</b>\n\nالحالية: {current}",
+        "language_set": "✅ اللغة بقت: {value}",
+        "settings_title": (
+            "⚙️ <b>الإعدادات</b>\n\n"
+            "🎭 الشخصية: {persona}\n"
+            "🗣 الأسلوب: {style}\n"
+            "📏 الطول: {length}\n"
+            "🌍 اللغة: {language}\n"
+            "🧠 الذاكرة: {memory}\n"
+            "💬 سياق المحادثة: {context} رسالة\n"
+            "📊 طلبات النهاردة: {usage}/{limit}"
+        ),
+        "memory_on": "مفتوحة",
+        "memory_off": "مقفولة",
+        "memory_toggled_on": "🧠 الذاكرة اتفتحت: هفضل فاكر سياق المحادثة.",
+        "memory_toggled_off": "🧠 الذاكرة اتقفلت: هرد على كل رسالة لوحدها.",
+        "settings_context": "🧠 سياق المحادثة الحالي: {context} رسالة.",
+        "settings_cleared": "🧹 سياق المحادثة اتمسح. نبدأ من جديد.",
+        "settings_delete_all_confirm": (
+            "⚠️ ده هيمسح كل محادثاتك ومفضلتك من البوت نهائي.\n"
+            "متأكد؟"
+        ),
+        "settings_delete_all_done": "🗑 كل بياناتك اتمسحت.",
+        "history_title": "🕘 <b>سجل المحادثات</b>\n\nاختار محادثة تفتحها:",
+        "history_empty": "🕘 مفيش محادثات محفوظة لسه. ابعت رسالة وابدأ.",
+        "history_open_title": "🕘 <b>{title}</b>\n{date}\n\n{preview}",
+        "history_preview_empty": "(المحادثة فاضية)",
+        "history_deleted": "🗑 المحادثة اتمسحت.",
+        "history_delete_all_confirm": "⚠️ هتمسح كل المحادثات. متأكد؟",
+        "history_delete_all_done": "🗑 كل المحادثات اتمسحت.",
+        "history_search_prompt": "🔍 ابعت كلمة أو جملة وأنا أدور في سجل محادثاتك.\n(/cancel للإلغاء)",
+        "history_search_empty": "🔍 مفيش نتائج للبحث ده.",
+        "history_search_results": "🔍 <b>نتائج البحث عن:</b> <code>{query}</code>",
+        "history_new_created": "🆕 محادثة جديدة جاهزة.",
+        "fav_title": "⭐ <b>المفضلة</b>\n\nالردود اللي حفظتها:",
+        "fav_empty": "⭐ مفيش حاجة في المفضلة. دوس ⭐ تحت أي رد تحفظه.",
+        "fav_added": "⭐ اتحفظ في المفضلة.",
+        "fav_removed": "🗑 اتشال من المفضلة.",
+        "fav_full": "⭐ المفضلة وصلت لحد {limit} عنصر. امسح حاجة الأول.",
+        "locked_title": "🔒 <b>الميزة دي مش متاحة</b>",
+        "locked_paid": "🔒 <b>{feature}</b>\n\n{reason}",
+        "locked_phase2": "🔒 <b>{feature}</b>\n\nالميزة دي جاية في المرحلة الجاية من المشروع، والكود بتاعها لسه مش متظبط.",
+        "owner_only": "⛔ الأمر ده للمالك بس.",
+        "owner_home": (
+            "👑 <b>لوحة التحكم</b>\n\n"
+            "👥 المستخدمين: {total_users} (نشطين ٧ أيام: {active_7d})\n"
+            "🆕 النهاردة: {new_today} • الأسبوع: {new_week}\n"
+            "💬 الرسائل: {total_messages} • 🤖 طلبات AI: {ai_requests}\n"
+            "🗂 المحادثات: {conversations} • 🚫 محظورين: {blocked}\n"
+            "🧩 الموديل: <code>{model}</code>\n"
+            "🛠 الصيانة: {maintenance}\n"
+            "⏱ التشغيل: {uptime}"
+        ),
+        "owner_on": "مفعّلة",
+        "owner_off": "مقفولة",
+        "owner_users": "👥 <b>آخر {count} مستخدم</b>\n\n{rows}",
+        "owner_user_info": (
+            "👤 <b>مستخدم {user_id}</b>\n\n"
+            "الاسم: {name}\n"
+            "اليوزر: {username}\n"
+            "تاريخ التسجيل: {created}\n"
+            "آخر نشاط: {last_seen}\n"
+            "الرسائل: {messages} • طلبات AI: {requests}\n"
+            "الشخصية: {persona} • اللغة: {language}\n"
+            "محظور: {blocked}"
+        ),
+        "owner_not_found": "❓ مفيش مستخدم بالـ ID ده.",
+        "owner_ban_ok": "🚫 المستخدم {user_id} اتحظر.",
+        "owner_unban_ok": "✅ المستخدم {user_id} اتفك الحظر عنه.",
+        "owner_model": "🧩 <b>موديلات Gemini المتاحة</b>\n\nالحالي: <code>{model}</code>\n\n{rows}",
+        "owner_model_set": "✅ الموديل بقى: <code>{model}</code>",
+        "owner_model_unknown": "❓ الموديل ده مش في القائمة. استخدم /model تشوف المتاح.",
+        "owner_features": "🔧 <b>مميزات البوت</b>\n\n{rows}",
+        "owner_feature_on": "✅ الميزة {feature} اتفتحت.",
+        "owner_feature_off": "🔒 الميزة {feature} اتقفلت.",
+        "owner_feature_unknown": "❓ مفيش ميزة بالاسم ده. استخدم /features.",
+        "owner_logs": "🧾 <b>آخر الأخطاء</b>\n\n{rows}",
+        "owner_logs_empty": "🧾 مفيش أخطاء مسجلة. تمام.",
+        "owner_maintenance_on": "🛠 وضع الصيانة اتفتح. المستخدمين هيشوفوا رسالة الصيانة.",
+        "owner_maintenance_off": "✅ وضع الصيانة اتقفل.",
+        "owner_no_owner_id": (
+            "⚠️ مفيش OWNER_ID في ملف .env، فمفيش حد يقدر يستخدم أوامر الإدارة.\n"
+            "هات الـ ID بتاعك من /whoami وحطه في .env."
+        ),
+        "whoami": "🆔 الـ ID بتاعك: <code>{user_id}</code>",
+        "not_text": "ابعت رسالة نصية بس دلوقتي. الصور والملفات والفويس في المرحلة الجاية.",
+        "saved": "✅ اتحفظ.",
+    },
+    "en": {
+        "welcome": (
+            "🤖 <b>Welcome {name} to {bot_name}</b>\n\n"
+            "I'm an AI assistant running on Google Gemini. Send me anything and I'll answer.\n\n"
+            "I can help with explanations, coding, translation, writing, summaries and problem solving.\n\n"
+            "Use the menu below to change the persona, language and answer style, or open your history."
+        ),
+        "welcome_back": "🤖 Welcome back, {name}.\n\nSend a message or pick from the menu.",
+        "help": (
+            "❓ <b>Help</b>\n\n"
+            "Send any message and I'll answer.\n\n"
+            "<b>Commands:</b>\n"
+            "/menu main menu\n"
+            "/new new chat\n"
+            "/history chat history\n"
+            "/fav favorites\n"
+            "/settings settings\n"
+            "/persona change persona\n"
+            "/language language\n"
+            "/cancel cancel a step\n"
+            "/about about\n\n"
+            "<b>Buttons under every answer:</b>\n"
+            "🔄 Regenerate • ➡️ Continue • ✂️ Shorten • 🔬 Explain • 📋 Copy • ⭐ Save"
+        ),
+        "menu_title": "🏠 <b>Main menu</b>\n\nPick one:",
+        "choose": "Pick one:",
+        "back": "🔙 Back",
+        "main_menu": "🏠 Menu",
+        "cancel_done": "✅ Cancelled.",
+        "done": "✅ Done.",
+        "about": (
+            "ℹ️ <b>{bot_name}</b>\n\n"
+            "A Telegram AI assistant running on Google Gemini.\n"
+            "Version: {version}\n"
+            "Current model: <code>{model}</code>\n\n"
+            "Not available on the free key: image generation and Google search."
+        ),
+        "error_generic": "⚠️ Something went wrong. Try again in a moment.",
+        "error_rate_limit": "⏳ Gemini is busy or we hit the per-minute limit. Try again in half a minute.",
+        "error_key": "🔑 The Gemini key is wrong or inactive. The owner needs to fix it.",
+        "error_model": "🧩 That model is not available on this key. Try /model to pick another.",
+        "error_safety": "🚫 Gemini refused this request. Try phrasing it differently.",
+        "error_empty": "🤔 The model returned nothing. Try again.",
+        "error_network": "🌐 Can't reach Gemini right now. Try again shortly.",
+        "error_too_long": "✂️ The answer was cut. Press ➡️ Continue and I'll finish it.",
+        "blocked": "🚫 Your account is blocked from using this bot.",
+        "maintenance": "🛠 The bot is in maintenance mode. Try again later.",
+        "feature_disabled": "🔒 This feature is switched off by the bot owner.",
+        "limit_reached": "⏳ You reached the daily limit of {limit} requests. Try again tomorrow.",
+        "chat_new": "🆕 New chat started. The old context no longer affects answers.",
+        "chat_deleted": "🗑 Chat deleted.",
+        "actions_hint": "You can continue from the buttons below 👇",
+        "copy_hint": "📋 Ready to copy: long press the message or tap the copy icon.",
+        "nothing_to_regenerate": "There's no previous answer to regenerate. Send your question first.",
+        "regenerate_done": "🔄 Regenerated:",
+        "persona_title": "🎭 <b>Choose the assistant persona</b>\n\nCurrent: {current}",
+        "persona_set": "✅ Persona set to: {value}",
+        "style_title": "🗣 <b>Choose the answer style</b>\n\nCurrent: {current}",
+        "style_set": "✅ Style set to: {value}",
+        "length_title": "📏 <b>Choose the answer length</b>\n\nCurrent: {current}",
+        "length_set": "✅ Length set to: {value}",
+        "language_title": "🌍 <b>Choose the bot language</b>\n\nCurrent: {current}",
+        "language_set": "✅ Language set to: {value}",
+        "settings_title": (
+            "⚙️ <b>Settings</b>\n\n"
+            "🎭 Persona: {persona}\n"
+            "🗣 Style: {style}\n"
+            "📏 Length: {length}\n"
+            "🌍 Language: {language}\n"
+            "🧠 Memory: {memory}\n"
+            "💬 Context: {context} messages\n"
+            "📊 Requests today: {usage}/{limit}"
+        ),
+        "memory_on": "on",
+        "memory_off": "off",
+        "memory_toggled_on": "🧠 Memory on: I'll keep the chat context.",
+        "memory_toggled_off": "🧠 Memory off: each message is answered on its own.",
+        "settings_context": "🧠 Current context: {context} messages.",
+        "settings_cleared": "🧹 Chat context cleared. Starting fresh.",
+        "settings_delete_all_confirm": "⚠️ This deletes all your chats and favorites for good.\nAre you sure?",
+        "settings_delete_all_done": "🗑 All your data was deleted.",
+        "history_title": "🕘 <b>Chat history</b>\n\nOpen a chat:",
+        "history_empty": "🕘 No saved chats yet. Send a message to start one.",
+        "history_open_title": "🕘 <b>{title}</b>\n{date}\n\n{preview}",
+        "history_preview_empty": "(empty chat)",
+        "history_deleted": "🗑 Chat deleted.",
+        "history_delete_all_confirm": "⚠️ This deletes every chat. Are you sure?",
+        "history_delete_all_done": "🗑 All chats deleted.",
+        "history_search_prompt": "🔍 Send a word or phrase and I'll search your chats.\n(/cancel to stop)",
+        "history_search_empty": "🔍 No matches.",
+        "history_search_results": "🔍 <b>Results for:</b> <code>{query}</code>",
+        "history_new_created": "🆕 New chat ready.",
+        "fav_title": "⭐ <b>Favorites</b>\n\nAnswers you saved:",
+        "fav_empty": "⭐ Nothing saved yet. Press ⭐ under any answer.",
+        "fav_added": "⭐ Saved to favorites.",
+        "fav_removed": "🗑 Removed from favorites.",
+        "fav_full": "⭐ Favorites reached {limit} items. Remove one first.",
+        "locked_title": "🔒 <b>Not available</b>",
+        "locked_paid": "🔒 <b>{feature}</b>\n\n{reason}",
+        "locked_phase2": "🔒 <b>{feature}</b>\n\nThis feature ships in the next phase; its code is not wired yet.",
+        "owner_only": "⛔ Owner only.",
+        "owner_home": (
+            "👑 <b>Owner panel</b>\n\n"
+            "👥 Users: {total_users} (active 7d: {active_7d})\n"
+            "🆕 Today: {new_today} • Week: {new_week}\n"
+            "💬 Messages: {total_messages} • 🤖 AI requests: {ai_requests}\n"
+            "🗂 Chats: {conversations} • 🚫 Blocked: {blocked}\n"
+            "🧩 Model: <code>{model}</code>\n"
+            "🛠 Maintenance: {maintenance}\n"
+            "⏱ Uptime: {uptime}"
+        ),
+        "owner_on": "on",
+        "owner_off": "off",
+        "owner_users": "👥 <b>Last {count} users</b>\n\n{rows}",
+        "owner_user_info": (
+            "👤 <b>User {user_id}</b>\n\n"
+            "Name: {name}\n"
+            "Username: {username}\n"
+            "Joined: {created}\n"
+            "Last seen: {last_seen}\n"
+            "Messages: {messages} • AI requests: {requests}\n"
+            "Persona: {persona} • Language: {language}\n"
+            "Blocked: {blocked}"
+        ),
+        "owner_not_found": "❓ No user with that ID.",
+        "owner_ban_ok": "🚫 User {user_id} blocked.",
+        "owner_unban_ok": "✅ User {user_id} unblocked.",
+        "owner_model": "🧩 <b>Gemini models</b>\n\nCurrent: <code>{model}</code>\n\n{rows}",
+        "owner_model_set": "✅ Model set to <code>{model}</code>",
+        "owner_model_unknown": "❓ Unknown model. Use /model to see the list.",
+        "owner_features": "🔧 <b>Features</b>\n\n{rows}",
+        "owner_feature_on": "✅ Feature {feature} is on.",
+        "owner_feature_off": "🔒 Feature {feature} is off.",
+        "owner_feature_unknown": "❓ No feature with that name. Use /features.",
+        "owner_logs": "🧾 <b>Recent errors</b>\n\n{rows}",
+        "owner_logs_empty": "🧾 No errors logged.",
+        "owner_maintenance_on": "🛠 Maintenance mode on. Users see the maintenance message.",
+        "owner_maintenance_off": "✅ Maintenance mode off.",
+        "owner_no_owner_id": (
+            "⚠️ No OWNER_ID in .env, so nobody can use admin commands.\n"
+            "Get your ID from /whoami and put it in .env."
+        ),
+        "whoami": "🆔 Your ID: <code>{user_id}</code>",
+        "not_text": "Send text for now. Images, files and voice arrive in the next phase.",
+        "saved": "✅ Saved.",
+    },
+}
+
+
+def t(key: str, lang: str = "ar", **kwargs: object) -> str:
+    """Look up a text key, falling back to Arabic and then to the key itself."""
+    table = TEXTS.get(lang) or TEXTS["ar"]
+    template = table.get(key) or TEXTS["ar"].get(key) or key
+    if not kwargs:
+        return template
+    try:
+        return template.format(**kwargs)
+    except (KeyError, IndexError, ValueError):
+        return template
+
+
+def label(item: dict[str, object], lang: str = "ar") -> str:
+    """Pick the Arabic or English label out of a constants entry."""
+    return str(item.get("label_ar" if lang == "ar" else "label_en") or item.get("label_en") or "")
+
+
+def note(item: dict[str, object], lang: str = "ar") -> str:
+    return str(item.get("note_ar" if lang == "ar" else "note_en") or "")
+
+
+def prompt_text(item: dict[str, object], lang: str = "ar") -> str:
+    return str(item.get("prompt_ar" if lang == "ar" else "prompt_en") or "")
+
+
+def instruction_text(item: dict[str, object], lang: str = "ar") -> str:
+    return str(item.get("instruction_ar" if lang == "ar" else "instruction_en") or "")
