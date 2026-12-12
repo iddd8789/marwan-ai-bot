@@ -5,6 +5,7 @@ from __future__ import annotations
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 
+from ..ai.models import is_text_model
 from ..constants import FEATURES, MODELS
 from ..keyboards import features_menu, model_menu, owner_menu
 from ..services.stats import format_uptime
@@ -139,6 +140,13 @@ async def model_show(update: Update, context: ContextTypes.DEFAULT_TYPE, user: d
     lang = str(user.get("language") or "ar")
     current = svc.settings.model()
     rows = "\n".join(f"• <code>{key}</code> — {note(item, lang)}" for key, item in MODELS.items())
+    try:
+        live = sorted(name for name in await svc.gemini.available_models() if is_text_model(name))
+    except Exception:
+        live = []
+    if live:
+        header = "المتاح على مفتاحك:" if lang == "ar" else "Available on your key:"
+        rows += f"\n\n<b>{header}</b>\n" + "\n".join(f"• <code>{name}</code>" for name in live[:12])
     await edit_html(
         update, t("owner_model", lang, model=current, rows=rows), model_menu(current, lang)
     )

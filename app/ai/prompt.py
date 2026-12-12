@@ -31,6 +31,27 @@ Answer rules:
 - Never claim to be a different model; you are {bot_name}.
 """
 
+MEDIA_INSTRUCTIONS = {
+    "photo": {
+        "ar": "المستخدم بعت صورة. بص على الصورة كويس ورد على اللي فيها: لو فيه سؤال أو تعليق "
+        "جاوب عليه، ولو مفيش اشرح الصورة والتفاصيل المهمة اللي فيها. لو الصورة فيها نص اقراه.",
+        "en": "The user sent a photo. Look at it and respond: answer any question or caption, "
+        "otherwise explain what it shows. Read any text inside it.",
+    },
+    "voice": {
+        "ar": "دي رسالة صوتية. اسمعها للآخر، اكتب في أول سطر ملخص قصير للي اتقال، وبعدها رد على "
+        "طلب المستخدم أو سؤاله اللي في التسجيل.",
+        "en": "This is a voice message. Listen to all of it, open with one short line summarising "
+        "what was said, then answer the user's request.",
+    },
+    "file": {
+        "ar": "المستخدم بعت ملف. اقرأ محتواه ورد على سؤاله عنه. لو مفيش سؤال، لخّص الملف في نقاط "
+        "واذكر أهم المعلومات والأرقام اللي فيه.",
+        "en": "The user sent a file. Read it and answer their question. With no question, summarise "
+        "it in bullets and point out the key facts and numbers.",
+    },
+}
+
 ACTION_PROMPTS = {
     "continue": {
         "ar": "كمل إجابتك السابقة من حيث وقفت بالظبط، من غير ما تعيد أي جزء قلته.",

@@ -7,8 +7,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from google.genai import types
 from telegram.ext import Application
 
+from app.ai.gemini import AIResult, AISafetyError, GeminiService
+from app.ai.models import is_text_model, normalize, pick_model
 from app.ai.prompt import build_system_prompt, conversation_title, to_contents
 from app.config import Config
 from app.constants import FEATURES, LENGTHS, MODELS, PERSONAS, STYLES
@@ -133,6 +136,7 @@ class DatabaseTests(unittest.TestCase):
         svc.settings.set_model("gemini-3.5-flash-lite")
         self.assertEqual(svc.settings.model(), "gemini-3.5-flash-lite")
         self.assertTrue(svc.settings.feature_enabled("chat"))
+        svc.settings.set_feature("images", False)
         self.assertFalse(svc.settings.feature_enabled("images"))
         svc.settings.set_feature("images", True)
         self.assertTrue(svc.settings.feature_enabled("images"))
@@ -203,6 +207,156 @@ class PromptTests(unittest.TestCase):
     def test_titles(self) -> None:
         self.assertEqual(conversation_title("  سؤال   طويل  "), "سؤال طويل")
         self.assertEqual(len(conversation_title("ا" * 100)), 48)
+
+
+class ModelTests(unittest.TestCase):
+    def test_normalize(self) -> None:
+        self.assertEqual(normalize("models/gemini-4-hydrogen"), "gemini-4-hydrogen")
+        self.assertEqual(normalize("gemini-3.5-flash-lite"), "gemini-3.5-flash-lite")
+
+    def test_configured_model_wins_when_present(self) -> None:
+        available = ["models/gemini-4-hydrogen", "models/gemini-3.5-flash-lite"]
+        self.assertEqual(pick_model(available, "gemini-3.5-flash-lite"), "gemini-3.5-flash-lite")
+
+    def test_unknown_configured_model_falls_back(self) -> None:
+        available = ["models/gemini-9-imaginary", "models/gemini-3.6-flash"]
+        self.assertEqual(pick_model(available, "gemini-4-hydrogen"), "gemini-3.6-flash")
+
+    def test_picks_newest_flash_when_nothing_known(self) -> None:
+        available = ["models/gemini-2.0-flash-lite", "models/gemini-5.2-flash", "models/gemini-4-flash-lite"]
+        self.assertEqual(pick_model(available, ""), "gemini-5.2-flash")
+
+    def test_ignores_non_text_models(self) -> None:
+        available = ["models/gemini-3.1-flash-image", "models/gemini-3.8-flash-tts", "models/gemini-3.5-flash"]
+        self.assertEqual(pick_model(available, ""), "gemini-3.5-flash")
+        self.assertFalse(is_text_model("gemini-nano-banana-3"))
+        self.assertFalse(is_text_model("gemini-3.8-flash-tts"))
+        self.assertFalse(is_text_model("text-embedding-004"))
+        self.assertTrue(is_text_model("gemini-4-hydrogen"))
+
+    def test_no_models_returns_none(self) -> None:
+        self.assertIsNone(pick_model([], "gemini-4-hydrogen"))
+
+
+class _FakePager:
+    def __init__(self, items) -> None:
+        self._items = list(items)
+
+    def __aiter__(self):
+        async def gen():
+            for item in self._items:
+                yield item
+
+        return gen()
+
+
+class _FakeModels:
+    def __init__(self, models, response=None, error=None) -> None:
+        self.models = models
+        self.response = response
+        self.error = error
+        self.calls: list[dict] = []
+
+    async def list(self):
+        return _FakePager(self.models)
+
+    async def generate_content(self, model, contents, config):
+        self.calls.append({"model": model, "contents": contents, "config": config})
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+class _FakeClient:
+    def __init__(self, models) -> None:
+        self.aio = type("Aio", (), {"models": models})()
+
+
+def _model(name, actions=("generateContent",)):
+    return type("M", (), {"name": name, "supported_actions": list(actions)})()
+
+
+class GeminiServiceTests(unittest.TestCase):
+    def service(self, models) -> GeminiService:
+        return GeminiService(
+            api_key="test",
+            default_model="gemini-4-hydrogen",
+            fallback_model="gemini-3.5-flash-lite",
+            client=_FakeClient(models),
+        )
+
+    def test_available_models_filters_actions(self) -> None:
+        models = _FakeModels(
+            [
+                _model("models/gemini-4-hydrogen"),
+                _model("models/gemini-3.8-flash-tts", actions=["generateContent"]),
+                _model("models/gemini-embedding-2", actions=["embedContent"]),
+            ]
+        )
+        svc = self.service(models)
+        available = self.run_async(svc.available_models())
+        self.assertEqual(available, ["gemini-4-hydrogen", "gemini-3.8-flash-tts"])
+
+    def test_resolve_model_uses_live_list(self) -> None:
+        models = _FakeModels([_model("models/gemini-3.6-flash")])
+        svc = self.service(models)
+        chosen, available = self.run_async(svc.resolve_model("gemini-4-hydrogen"))
+        self.assertEqual(chosen, "gemini-3.6-flash")
+        self.assertIn("gemini-3.6-flash", available)
+
+    def test_generate_returns_text(self) -> None:
+        response = type(
+            "R",
+            (),
+            {"text": "أهلاً بيك", "candidates": [type("C", (), {"finish_reason": "STOP"})()]},
+        )()
+        models = _FakeModels([_model("models/gemini-4-hydrogen")], response=response)
+        svc = self.service(models)
+        result = self.run_async(
+            svc.generate(
+                contents=[types.Content(role="user", parts=[types.Part.from_text(text="هاي")])],
+                system_instruction="رد",
+            )
+        )
+        self.assertIsInstance(result, AIResult)
+        self.assertEqual(result.text, "أهلاً بيك")
+        self.assertFalse(result.truncated)
+        self.assertEqual(models.calls[0]["model"], "gemini-4-hydrogen")
+
+    def test_generate_flags_truncation(self) -> None:
+        response = type(
+            "R",
+            (),
+            {"text": "نص طويل", "candidates": [type("C", (), {"finish_reason": "MAX_TOKENS"})()]},
+        )()
+        svc = self.service(_FakeModels([_model("models/gemini-4-hydrogen")], response=response))
+        result = self.run_async(
+            svc.generate(
+                contents=[types.Content(role="user", parts=[types.Part.from_text(text="x")])],
+                system_instruction="رد",
+            )
+        )
+        self.assertTrue(result.truncated)
+
+    def test_generate_reports_blocked_prompts(self) -> None:
+        response = type(
+            "R",
+            (),
+            {"text": "", "prompt_feedback": type("F", (), {"block_reason": "SAFETY"})(), "candidates": []},
+        )()
+        svc = self.service(_FakeModels([_model("models/gemini-4-hydrogen")], response=response))
+        with self.assertRaises(AISafetyError):
+            self.run_async(
+                svc.generate(
+                    contents=[types.Content(role="user", parts=[types.Part.from_text(text="x")])],
+                    system_instruction="رد",
+                )
+            )
+
+    def run_async(self, coro):
+        import asyncio
+
+        return asyncio.run(coro)
 
 
 class KeyboardTests(unittest.TestCase):

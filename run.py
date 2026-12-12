@@ -15,7 +15,7 @@ from telegram.error import InvalidToken
 from telegram.ext import Application
 
 from app import __version__
-from app.ai.gemini import GeminiService
+from app.ai.gemini import AIError, GeminiService
 from app.config import Config, ConfigError, load_config
 from app.db import Database
 from app.handlers import register_all
@@ -85,9 +85,32 @@ async def post_init(application: Application) -> None:
     await application.bot.set_my_commands([BotCommand(name, desc) for name, desc in COMMANDS])
     me = await application.bot.get_me()
     logger.info("MARWAN AI is up as @%s", me.username)
-    owner = application.bot_data["services"].config.owner_id
+
+    svc = application.bot_data["services"]
+    owner = svc.config.owner_id
     if owner is None:
         logger.warning("OWNER_ID is empty: nobody can use the owner panel. Get your id with /whoami.")
+
+    # Never run on a guessed model name: ask the key which models it actually has.
+    configured = svc.settings.model()
+    try:
+        resolved, available = await svc.gemini.resolve_model(configured)
+    except AIError as exc:
+        logger.error("Could not list models on this key: %s", exc)
+    else:
+        logger.info("Key has %s models; using %s", len(available), resolved)
+        if resolved != configured:
+            logger.warning("Model %s is not on this key; switched to %s", configured, resolved)
+            svc.settings.set_model(resolved)
+            if owner:
+                try:
+                    await application.bot.send_message(
+                        owner,
+                        f"⚠️ الموديل {configured} مش موجود على المفتاح، البوت اشتغل بـ {resolved}. "
+                        "تقدر تغيّره من /model.",
+                    )
+                except Exception:
+                    logger.debug("could not tell the owner about the model switch", exc_info=True)
 
 
 def main() -> int:

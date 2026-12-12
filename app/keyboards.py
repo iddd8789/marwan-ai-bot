@@ -107,9 +107,9 @@ def main_menu(lang: str = "ar", is_owner: bool = False) -> InlineKeyboardMarkup:
         [_btn(m("language", lang), "menu:lang")],
     ]
     locked = [
-        _btn(f"{FEATURES['images']['emoji']} {label(FEATURES['images'], lang)}", "lock:images"),
-        _btn(f"{FEATURES['files']['emoji']} {label(FEATURES['files'], lang)}", "lock:files"),
-        _btn(f"{FEATURES['voice']['emoji']} {label(FEATURES['voice'], lang)}", "lock:voice"),
+        _btn(f"{FEATURES['images']['emoji']} {label(FEATURES['images'], lang)}", "hint:images"),
+        _btn(f"{FEATURES['files']['emoji']} {label(FEATURES['files'], lang)}", "hint:files"),
+        _btn(f"{FEATURES['voice']['emoji']} {label(FEATURES['voice'], lang)}", "hint:voice"),
         _btn(f"{PAID_ONLY['image_gen']['emoji']} {label(PAID_ONLY['image_gen'], lang)}", "lock:image_gen"),
         _btn(
             f"{PAID_ONLY['google_search']['emoji']} {label(PAID_ONLY['google_search'], lang)}",

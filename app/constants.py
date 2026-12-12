@@ -161,9 +161,9 @@ FEATURES: dict[str, dict[str, object]] = {
     "memory": {"emoji": "🧠", "label_ar": "الذاكرة", "label_en": "Memory", "default": True, "available": True},
     "translate": {"emoji": "🌍", "label_ar": "الترجمة", "label_en": "Translation", "default": True, "available": True},
     "coding": {"emoji": "💻", "label_ar": "مساعد البرمجة", "label_en": "Coding helper", "default": True, "available": True},
-    "images": {"emoji": "🖼", "label_ar": "تحليل الصور", "label_en": "Image analysis", "default": False, "available": False},
-    "files": {"emoji": "📄", "label_ar": "تحليل الملفات", "label_en": "File analysis", "default": False, "available": False},
-    "voice": {"emoji": "🎙", "label_ar": "المساعد الصوتي", "label_en": "Voice assistant", "default": False, "available": False},
+    "images": {"emoji": "🖼", "label_ar": "تحليل الصور", "label_en": "Image analysis", "default": True, "available": True},
+    "files": {"emoji": "📄", "label_ar": "تحليل الملفات", "label_en": "File analysis", "default": True, "available": True},
+    "voice": {"emoji": "🎙", "label_ar": "المساعد الصوتي", "label_en": "Voice assistant", "default": True, "available": True},
 }
 
 # Features that need a paid Gemini tier. The buttons stay visible but explain the limit.

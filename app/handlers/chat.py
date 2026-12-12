@@ -10,7 +10,10 @@ from telegram import Update
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import Application, ContextTypes, MessageHandler, filters
 
+from google.genai import types
+
 from ..ai.gemini import AIError, AIKeyError, AIModelError, AIRateLimitError, AISafetyError
+from ..ai.media import MediaError, document_payload, photo_payload, voice_payload
 from ..ai.prompt import ACTION_PROMPTS, build_system_prompt, conversation_title, to_contents
 from ..constants import LENGTHS
 from ..keyboards import chat_actions
@@ -82,6 +85,7 @@ async def answer(
     user: dict,
     conv: dict,
     extra_instruction: str | None = None,
+    extra_parts: list[types.Part] | None = None,
 ) -> None:
     """Ask Gemini for the next reply in this conversation and show it."""
     svc = services(context)
@@ -97,6 +101,11 @@ async def answer(
     if extra_instruction:
         history = history + [("user", extra_instruction)]
     contents = to_contents(history)
+    if extra_parts:
+        if contents and contents[-1].role == "user":
+            contents[-1].parts.extend(extra_parts)
+        else:
+            contents.append(types.Content(role="user", parts=list(extra_parts)))
     if not contents:
         await reply_html(update, t("nothing_to_regenerate", lang))
         return
@@ -242,25 +251,68 @@ async def save_answer(update: Update, context: ContextTypes.DEFAULT_TYPE, user: 
     await reply_html(update, t("fav_added", lang))
 
 
-@guarded()
-async def not_text(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
-    """Photos, files and voice notes arrive in phase 2; count them for the stats now."""
+async def _handle_media(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    user: dict,
+    kind: str,
+    feature: str,
+    counter: str,
+) -> None:
+    """Shared path for photos, documents and voice notes."""
     svc = services(context)
     lang = str(user.get("language") or "ar")
     message = update.effective_message
-    if message is not None:
-        if message.photo:
-            svc.db.incr_counter("images_received")
-        elif message.document or message.audio:
-            svc.db.incr_counter("files_received")
-    await reply_html(update, t("not_text", lang))
+    if message is None:
+        return
+    if not svc.settings.feature_enabled(feature):
+        await reply_html(update, t("feature_disabled", lang))
+        return
+
+    try:
+        if kind == "photo":
+            payload = await photo_payload(context.bot, message, lang)
+        elif kind == "voice":
+            payload = await voice_payload(context.bot, message, lang)
+        else:
+            payload = await document_payload(context.bot, message, lang)
+    except MediaError as exc:
+        await reply_html(update, t(exc.key, lang))
+        return
+
+    svc.db.incr_counter(counter)
+    user_id = int(user["user_id"])
+    conv = svc.convs.active(user_id)
+    if not svc.db.get_messages(int(conv["id"]), 1):
+        svc.db.rename_conversation(int(conv["id"]), conversation_title(payload.description))
+    svc.convs.add_user(user_id, int(conv["id"]), payload.description)
+    await answer(update, context, user, conv, extra_parts=payload.parts)
+
+
+@guarded("images")
+async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
+    await _handle_media(update, context, user, "photo", "images", "images_received")
+
+
+@guarded("files")
+async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
+    await _handle_media(update, context, user, "document", "files", "files_received")
+
+
+@guarded("voice")
+async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
+    await _handle_media(update, context, user, "voice", "voice", "files_received")
+
+
+@guarded()
+async def not_supported(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
+    lang = str(user.get("language") or "ar")
+    await reply_html(update, t("video_unsupported", lang))
 
 
 def register(app: Application) -> None:
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
-    app.add_handler(
-        MessageHandler(
-            filters.PHOTO | filters.VOICE | filters.AUDIO | filters.Document.ALL | filters.VIDEO,
-            not_text,
-        )
-    )
+    app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
+    app.add_handler(MessageHandler(filters.Document.ALL, handle_document))
+    app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO, handle_voice))
+    app.add_handler(MessageHandler(filters.VIDEO | filters.Sticker.ALL, not_supported))

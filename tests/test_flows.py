@@ -22,10 +22,32 @@ class FakeChat:
         self.actions.append(str(action))
 
 
+class FakeFile:
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    async def download_as_bytearray(self) -> bytearray:
+        return bytearray(self._data)
+
+
 class FakeMessage:
-    def __init__(self, text: str = "", chat: FakeChat | None = None) -> None:
+    def __init__(
+        self,
+        text: str = "",
+        chat: FakeChat | None = None,
+        photo=None,
+        document=None,
+        voice=None,
+        audio=None,
+        caption: str = "",
+    ) -> None:
         self.text = text
         self.chat = chat or FakeChat()
+        self.photo = photo
+        self.document = document
+        self.voice = voice
+        self.audio = audio
+        self.caption = caption
         self.replies: list[tuple[str, dict]] = []
 
     async def reply_text(self, text: str, **kwargs):
@@ -63,9 +85,24 @@ class FakeUpdate:
         self.effective_message = message or (query.message if query else None)
 
 
+FILES = {
+    "photo-1": b"\xff\xd8\xff\xe0 fake jpeg bytes",
+    "pdf-1": b"%PDF-1.4 fake pdf bytes",
+    "txt-1": "تقرير بسيط: المبيعات زادت 20%".encode("utf-8"),
+    "voice-1": b"OggS fake opus bytes",
+    "zip-1": b"PK\x03\x04 fake zip bytes",
+}
+
+
 class FakeBot:
-    def __init__(self) -> None:
+    def __init__(self, files: dict | None = None) -> None:
         self.messages: list[tuple[int, str]] = []
+        self.files = files or {}
+
+    async def get_file(self, file_id):
+        if file_id not in self.files:
+            raise RuntimeError("file not found")
+        return FakeFile(self.files[file_id])
 
     async def send_message(self, chat_id, text, **kwargs):
         self.messages.append((int(chat_id), text))
@@ -77,7 +114,7 @@ class FakeContext:
         self.bot_data = {"services": services, "version": "1.0.0"}
         self.user_data: dict = {}
         self.args: list[str] = []
-        self.bot = FakeBot()
+        self.bot = FakeBot(FILES)
         self.error: BaseException | None = None
 
 
@@ -322,6 +359,77 @@ class FlowTests(unittest.TestCase):
             with self.subTest(callback=data):
                 self.run_async(menu.route(FakeUpdate(self.user, query=query), self.context))
         self.assertTrue(self.svc.db.health_check())
+
+    def test_photo_is_sent_to_gemini(self) -> None:
+        photo = [type("P", (), {"file_id": "photo-1"})()]
+        message = FakeMessage(photo=photo, caption="ايه ده؟")
+        self.run_async(chat.handle_photo(FakeUpdate(self.other, message), self.context))
+        self.assertEqual(len(self.gemini.calls), 1)
+        parts = self.gemini.calls[-1]["contents"][-1].parts
+        inline = [part.inline_data for part in parts if getattr(part, "inline_data", None)]
+        self.assertEqual(len(inline), 1)
+        self.assertEqual(inline[0].mime_type, "image/jpeg")
+        self.assertEqual(self.svc.db.get_counter("images_received"), 1)
+        self.assertEqual(message.replies[-1][0], "أهلاً، ده رد تجريبي")
+
+    def test_pdf_document_is_sent_to_gemini(self) -> None:
+        document = type("D", (), {"file_id": "pdf-1", "mime_type": "application/pdf", "file_name": "cv.pdf"})()
+        message = FakeMessage(document=document, caption="لخصلي الـ CV")
+        self.run_async(chat.handle_document(FakeUpdate(self.other, message), self.context))
+        parts = self.gemini.calls[-1]["contents"][-1].parts
+        inline = [part.inline_data for part in parts if getattr(part, "inline_data", None)]
+        self.assertEqual(inline[0].mime_type, "application/pdf")
+        self.assertEqual(self.svc.db.get_counter("files_received"), 1)
+
+    def test_txt_document_is_read(self) -> None:
+        document = type("D", (), {"file_id": "txt-1", "mime_type": "text/plain", "file_name": "report.txt"})()
+        message = FakeMessage(document=document)
+        self.run_async(chat.handle_document(FakeUpdate(self.other, message), self.context))
+        text_parts = [part.text for part in self.gemini.calls[-1]["contents"][-1].parts if part.text]
+        self.assertTrue(any("المبيعات زادت" in part for part in text_parts))
+
+    def test_docx_is_extracted(self) -> None:
+        import io
+        import zipfile
+
+        from app.ai.media import extract_docx_text
+
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                "<w:document><w:body><w:p><w:r><w:t>عقد إيجار</w:t></w:r></w:p>"
+                "<w:p><w:r><w:t>المدة سنة</w:t></w:r></w:p></w:body></w:document>",
+            )
+        text = extract_docx_text(buffer.getvalue())
+        self.assertIn("عقد إيجار", text)
+        self.assertIn("المدة سنة", text)
+
+    def test_voice_is_sent_to_gemini(self) -> None:
+        voice = type("V", (), {"file_id": "voice-1", "mime_type": "audio/ogg"})()
+        message = FakeMessage(voice=voice)
+        self.run_async(chat.handle_voice(FakeUpdate(self.other, message), self.context))
+        parts = self.gemini.calls[-1]["contents"][-1].parts
+        inline = [part.inline_data for part in parts if getattr(part, "inline_data", None)]
+        self.assertEqual(inline[0].mime_type, "audio/ogg")
+
+    def test_unsupported_and_missing_files(self) -> None:
+        document = type("D", (), {"file_id": "zip-1", "mime_type": "application/zip", "file_name": "a.zip"})()
+        message = FakeMessage(document=document)
+        self.run_async(chat.handle_document(FakeUpdate(self.other, message), self.context))
+        self.assertIn("مش مدعوم", message.replies[-1][0])
+
+        missing = FakeMessage(photo=[type("P", (), {"file_id": "nope"})()])
+        self.run_async(chat.handle_photo(FakeUpdate(self.other, missing), self.context))
+        self.assertIn("أنزّل", missing.replies[-1][0])
+        self.assertEqual(len(self.gemini.calls), 0)
+
+    def test_media_feature_can_be_switched_off(self) -> None:
+        self.svc.settings.set_feature("images", False)
+        message = FakeMessage(photo=[type("P", (), {"file_id": "photo-1"})()])
+        self.run_async(chat.handle_photo(FakeUpdate(self.other, message), self.context))
+        self.assertIn("مقفولة", message.replies[-1][0])
+        self.assertEqual(len(self.gemini.calls), 0)
 
     def test_delete_my_data(self) -> None:
         self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("سؤال")), self.context))

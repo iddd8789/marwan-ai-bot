@@ -13,7 +13,7 @@ from . import chat as chat_handlers
 from . import favorites, history, owner, settings
 from .guards import guarded, services
 
-PATTERN = r"^(menu|persona|style|length|lang|mem|hist|fav|act|lock|owner):"
+PATTERN = r"^(menu|persona|style|length|lang|mem|hist|fav|act|lock|hint|owner):"
 
 
 def _arg(update: Update) -> str:
@@ -61,6 +61,17 @@ async def show_chat_hint(update: Update, context: ContextTypes.DEFAULT_TYPE, use
     await edit_html(
         update, t("chat_hint", lang), main_menu(lang, svc.users.is_owner(int(user["user_id"])))
     )
+
+
+@guarded()
+async def hint(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
+    svc = services(context)
+    lang = str(user.get("language") or "ar")
+    key = _arg(update)
+    text_key = {"images": "media_hint_photo", "files": "media_hint_file", "voice": "media_hint_voice"}.get(
+        key, "media_hint_photo"
+    )
+    await edit_html(update, t(text_key, lang), main_menu(lang, svc.users.is_owner(int(user["user_id"]))))
 
 
 @guarded()
@@ -219,6 +230,8 @@ async def route(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await _act(update, context, rest)
     elif head == "lock":
         await locked(update, context)
+    elif head == "hint":
+        await hint(update, context)
     elif head == "owner":
         await _owner(update, context, rest)
     else:

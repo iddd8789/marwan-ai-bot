@@ -156,6 +156,13 @@ TEXTS: dict[str, dict[str, str]] = {
         "whoami": "🆔 الـ ID بتاعك: <code>{user_id}</code>",
         "not_text": "ابعت رسالة نصية بس دلوقتي. الصور والملفات والفويس في المرحلة الجاية.",
         "saved": "✅ اتحفظ.",
+        "media_hint_photo": "🖼 ابعت الصورة، ولو عايز اسأل عليها اكتب سؤالك في نفس الرسالة (caption).\n\nأقدر أقرا اللي فيها وأشرحها وأرد على أسئلتك عنها.",
+        "media_hint_file": "📄 ابعت ملف PDF أو Word أو TXT، واكتب سؤالك معاه لو عايز.\n\nهقراه وألخصه وأرد على أي سؤال فيه. أقصى حجم 15 ميجا.",
+        "media_hint_voice": "🎙 ابعت رسالة صوتية وأنا أسمعها وأرد.\n\nهكتبلك ملخص سريع لكلامك وبعدها الرد.",
+        "file_too_large": "📦 الملف أكبر من 15 ميجا، مش هقدر أنزّله. ابعت نسخة أصغر.",
+        "unsupported_file": "📄 نوع الملف ده مش مدعوم. المدعوم: PDF، Word (docx)، TXT، CSV، JSON، وأكواد نصية.",
+        "media_failed": "⚠️ مش عارف أنزّل الملف من تليجرام. جرّب تبعته تاني.",
+        "video_unsupported": "🎬 الفيديو والستيكرز لسه مش مدعومين. ابعت صورة أو ملف أو فويس.",
     },
     "en": {
         "welcome": (
@@ -303,6 +310,13 @@ TEXTS: dict[str, dict[str, str]] = {
         "whoami": "🆔 Your ID: <code>{user_id}</code>",
         "not_text": "Send text for now. Images, files and voice arrive in the next phase.",
         "saved": "✅ Saved.",
+        "media_hint_photo": "🖼 Send a photo, and add your question as the caption if you have one.\n\nI can read what is in it, explain it and answer questions about it.",
+        "media_hint_file": "📄 Send a PDF, Word or TXT file, with your question if you like.\n\nI'll read it, summarise it and answer questions about it. Max 15MB.",
+        "media_hint_voice": "🎙 Send a voice message and I'll listen and answer.\n\nI'll open with a quick summary of what you said.",
+        "file_too_large": "📦 That file is over 15MB, I can't download it. Send a smaller one.",
+        "unsupported_file": "📄 That file type isn't supported. Supported: PDF, Word (docx), TXT, CSV, JSON and text code files.",
+        "media_failed": "⚠️ Couldn't download the file from Telegram. Try sending it again.",
+        "video_unsupported": "🎬 Video and stickers aren't supported yet. Send a photo, file or voice note.",
     },
 }
 

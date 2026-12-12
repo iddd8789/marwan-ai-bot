@@ -9,6 +9,8 @@ import random
 from google import genai
 from google.genai import errors, types
 
+from .models import is_text_model, normalize, pick_model
+
 logger = logging.getLogger(__name__)
 
 
@@ -58,8 +60,9 @@ class GeminiService:
         fallback_model: str = "",
         temperature: float = 0.8,
         timeout_seconds: float = 120.0,
+        client: object | None = None,
     ) -> None:
-        self._client = genai.Client(
+        self._client = client or genai.Client(
             api_key=api_key, http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000))
         )
         self.default_model = default_model
@@ -97,6 +100,9 @@ class GeminiService:
                         ),
                     )
                     return self._read_response(response, model_name)
+                except AIError:
+                    # Safety blocks, key problems and model errors are final; never retried.
+                    raise
                 except errors.ClientError as exc:
                     last_error = exc
                     code = int(getattr(exc, "code", 0) or 0)
@@ -128,6 +134,25 @@ class GeminiService:
         if isinstance(last_error, errors.ClientError) and int(getattr(last_error, "code", 0) or 0) == 429:
             raise AIRateLimitError(str(last_error))
         raise AIError(str(last_error) if last_error else "unknown Gemini failure")
+
+    async def available_models(self) -> list[str]:
+        """Every model this key can actually call, straight from the API."""
+        names: list[str] = []
+        pager = await self._client.aio.models.list()
+        async for model in pager:
+            actions = getattr(model, "supported_actions", None) or []
+            if actions and "generateContent" not in actions:
+                continue
+            names.append(normalize(getattr(model, "name", "") or ""))
+        return [name for name in names if name]
+
+    async def resolve_model(self, preferred: str) -> tuple[str, list[str]]:
+        """Use the configured model when the key has it, otherwise the best free text model."""
+        available = await self.available_models()
+        chosen = pick_model(available, preferred)
+        if chosen is None:
+            raise AIModelError("no text model available on this key")
+        return chosen, available
 
     async def health_check(self) -> tuple[bool, str]:
         """Small round trip used by the setup script and the owner panel."""
