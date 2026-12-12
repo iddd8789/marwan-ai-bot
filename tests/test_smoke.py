@@ -36,6 +36,14 @@ from app.keyboards import (
     style_menu,
 )
 from app.services import build_services
+from app.services.durability import (
+    GistStore,
+    decode_snapshot,
+    encode_snapshot,
+    prune_backups,
+    restore_on_boot,
+    run_backup,
+)
 from app.texts import TEXTS, t
 from app.ui import split_text, strip_tags, to_telegram_html
 
@@ -473,3 +481,96 @@ class WiringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DurabilityTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_prune_keeps_the_newest(self) -> None:
+        import os
+
+        for index in range(7):
+            path = self.dir / f"bot-2026010{index}-000000.db"
+            path.write_bytes(b"x")
+            os.utime(path, (1_000_000 + index, 1_000_000 + index))
+        removed = prune_backups(self.dir, keep=5)
+        self.assertEqual(len(removed), 2)
+        self.assertEqual(len(list(self.dir.glob("bot-*.db"))), 5)
+
+    def test_snapshot_roundtrip(self) -> None:
+        payload = encode_snapshot(b"database bytes here")
+        self.assertEqual(decode_snapshot(payload), b"database bytes here")
+
+    def test_upload_refuses_a_public_gist(self) -> None:
+        client = _FakeHttpClient({"public": True})
+        store = GistStore("token", "gist123", client=client)
+        path = self.dir / "bot-1.db"
+        path.write_bytes(b"data")
+        self.assertFalse(self.run_async(store.upload(path)))
+        self.assertFalse(client.patched)
+
+    def test_upload_writes_to_a_secret_gist(self) -> None:
+        client = _FakeHttpClient({"public": False})
+        store = GistStore("token", "gist123", client=client)
+        path = self.dir / "bot-1.db"
+        path.write_bytes(b"data")
+        self.assertTrue(self.run_async(store.upload(path)))
+        self.assertTrue(client.patched)
+
+    def test_restore_on_boot(self) -> None:
+        source = Database(self.dir / "source.db")
+        source.upsert_user(1234, "x", "X")
+        source.close()
+        payload = encode_snapshot((self.dir / "source.db").read_bytes())
+        client = _FakeHttpClient(
+            {"public": False, "files": {"marwan-ai-bot.db.gz.b64": {"content": payload}}}
+        )
+        store = GistStore("token", "gist123", client=client)
+        target = self.dir / "fresh" / "bot.db"
+        self.assertTrue(self.run_async(restore_on_boot(target, store)))
+        restored = Database(target)
+        self.assertIsNotNone(restored.get_user(1234))
+        restored.close()
+
+    def test_run_backup_writes_a_file(self) -> None:
+        db = Database(self.dir / "bot.db")
+        db.upsert_user(1, "a", "A")
+        path = self.run_async(run_backup(db, self.dir / "backups"))
+        self.assertIsNotNone(path)
+        self.assertTrue(path.exists())
+        self.assertTrue(Database.is_valid_backup(path))
+        db.close()
+
+    def run_async(self, coro):
+        import asyncio
+
+        return asyncio.run(coro)
+
+
+class _FakeHttpResponse:
+    def __init__(self, status: int = 200, payload: dict | None = None) -> None:
+        self.status_code = status
+        self._payload = payload or {}
+        self.text = ""
+
+    def json(self) -> dict:
+        return self._payload
+
+
+class _FakeHttpClient:
+    def __init__(self, get_payload: dict, patch_status: int = 200) -> None:
+        self.get_payload = get_payload
+        self.patch_status = patch_status
+        self.patched = False
+
+    async def get(self, url, headers=None):
+        return _FakeHttpResponse(200, self.get_payload)
+
+    async def patch(self, url, headers=None, json=None):
+        self.patched = True
+        return _FakeHttpResponse(self.patch_status, {})

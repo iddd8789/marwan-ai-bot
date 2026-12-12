@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import sys
 import threading
@@ -20,6 +21,7 @@ from app.config import Config, ConfigError, load_config
 from app.db import Database
 from app.handlers import register_all
 from app.services import build_services
+from app.services.durability import GistStore, restore_on_boot, run_backup
 
 COMMANDS = [
     ("start", "بدء البوت"),
@@ -133,6 +135,15 @@ def main() -> int:
     setup_logging(config)
     logger.info("Starting MARWAN AI v%s", __version__)
 
+    # Free hosting wipes the disk: bring the database back before opening it.
+    store = GistStore(config.github_token, config.gist_id)
+    if store.enabled:
+        try:
+            if asyncio.run(restore_on_boot(config.db_path, store)):
+                logger.info("Database restored from the snapshot store")
+        except Exception:
+            logger.exception("restore on boot failed; starting with a fresh database")
+
     db = Database(config.db_path, config.timezone)
     gemini = GeminiService(
         api_key=config.gemini_api_key,
@@ -146,9 +157,22 @@ def main() -> int:
         .post_init(post_init)
         .build()
     )
+    async def backup_job(_job_context) -> None:
+        path = await run_backup(db, config.data_dir / "backups", store)
+        if path is not None:
+            logger.info("Scheduled backup: %s", path.name)
+
     application.bot_data["services"] = build_services(config, db, gemini)
+    application.bot_data["backup_job"] = backup_job
     application.bot_data["version"] = __version__
     register_all(application)
+
+    if application.job_queue is not None:
+        application.job_queue.run_repeating(
+            backup_job, interval=config.backup_interval_minutes * 60, first=90
+        )
+    else:
+        logger.warning("Job queue unavailable: scheduled backups are off")
 
     if config.port:
         start_health_server(config.port)

@@ -46,6 +46,9 @@ class Config:
     log_level: str
     port: int | None
     support_link: str
+    gist_id: str = ""
+    github_token: str = ""
+    backup_interval_minutes: int = 15
 
     @property
     def data_dir(self) -> Path:
@@ -101,4 +104,7 @@ def load_config() -> Config:
         log_level=_env("LOG_LEVEL", "INFO") or "INFO",
         port=_env_int("PORT"),
         support_link=_env("SUPPORT_LINK"),
+        gist_id=_env("GIST_ID"),
+        github_token=_env("GITHUB_TOKEN"),
+        backup_interval_minutes=max(_env_int("BACKUP_INTERVAL_MINUTES", 15) or 15, 5),
     )
