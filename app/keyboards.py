@@ -229,11 +229,27 @@ def favorite_item_menu(fav_id: int, lang: str = "ar") -> InlineKeyboardMarkup:
 
 
 def owner_menu(lang: str = "ar") -> InlineKeyboardMarkup:
+    ar = lang == "ar"
     return InlineKeyboardMarkup(
         [
             [_btn(m("stats", lang), "owner:stats"), _btn(m("users", lang), "owner:users")],
             [_btn(m("model", lang), "owner:model"), _btn(m("features", lang), "owner:features")],
-            [_btn(m("maintenance", lang), "owner:maintenance"), _btn(m("logs", lang), "owner:logs")],
+            [
+                _btn("🧩 " + ("إعدادات AI" if ar else "AI settings"), "owner:ai"),
+                _btn(m("logs", lang), "owner:logs"),
+            ],
+            [
+                _btn("📢 " + ("إذاعة" if ar else "Broadcast"), "owner:bc:start"),
+                _btn("💾 " + ("نسخة احتياطية" if ar else "Backup"), "owner:backup"),
+            ],
+            [
+                _btn("♻️ " + ("استعادة" if ar else "Restore"), "owner:restore"),
+                _btn("🔄 " + ("إعادة تشغيل" if ar else "Restart"), "owner:restart"),
+            ],
+            [
+                _btn("🧾 " + ("سجل الإدارة" if ar else "Admin log"), "owner:adminlog"),
+                _btn(m("maintenance", lang), "owner:maintenance"),
+            ],
             [_btn(m("cancel", lang), "menu:main")],
         ]
     )
@@ -257,3 +273,41 @@ def features_menu(features: dict, lang: str = "ar") -> InlineKeyboardMarkup:
         rows.append([_btn(f"{state} {item['emoji']} {label(item, lang)}", f"owner:feat:{key}")])
     rows.append([_btn(m("cancel", lang), "owner:home")])
     return InlineKeyboardMarkup(rows)
+
+
+def confirm_kb(lang: str = "ar") -> InlineKeyboardMarkup:
+    """Generic yes/no for sensitive operations. The answer is single use."""
+    return InlineKeyboardMarkup(
+        [[_btn(m("confirm", lang), "owner:yes"), _btn(m("cancel", lang), "owner:no")]]
+    )
+
+
+def broadcast_kb(lang: str = "ar") -> InlineKeyboardMarkup:
+    send = "إرسال للكل" if lang == "ar" else "Send to all"
+    return InlineKeyboardMarkup(
+        [
+            [_btn("📢 " + send, "owner:bc:send")],
+            [_btn(m("cancel", lang), "owner:bc:cancel")],
+        ]
+    )
+
+
+def broadcast_progress_kb(lang: str = "ar") -> InlineKeyboardMarkup:
+    stop = "إيقاف" if lang == "ar" else "Stop"
+    return InlineKeyboardMarkup([[_btn("⏹ " + stop, "owner:bc:stop")]])
+
+
+def ai_panel_kb(lang: str = "ar") -> InlineKeyboardMarkup:
+    test = "اختبار الاتصال" if lang == "ar" else "Test connection"
+    reset = "إرجاع الافتراضي" if lang == "ar" else "Reset defaults"
+    return InlineKeyboardMarkup(
+        [
+            [_btn("🎛 −", "owner:ai:temperature:-"), _btn("🎛 +", "owner:ai:temperature:+")],
+            [_btn("🧠 −", "owner:ai:context:-"), _btn("🧠 +", "owner:ai:context:+")],
+            [_btn("📊 −", "owner:ai:limit:-"), _btn("📊 +", "owner:ai:limit:+")],
+            [_btn("🔌 " + test, "owner:ai:test")],
+            [_btn("↩️ " + reset, "owner:ai:reset")],
+            [_btn(m("cancel", lang), "owner:home")],
+        ]
+    )
+

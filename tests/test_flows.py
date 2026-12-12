@@ -41,6 +41,9 @@ class FakeMessage:
         audio=None,
         caption: str = "",
     ) -> None:
+        self.message_id = 11
+        self.chat_id = 100
+        self.documents_sent: list[dict] = []
         self.text = text
         self.chat = chat or FakeChat()
         self.photo = photo
@@ -53,6 +56,10 @@ class FakeMessage:
     async def reply_text(self, text: str, **kwargs):
         self.replies.append((text, kwargs))
         return FakeMessage(text=text, chat=self.chat)
+
+    async def reply_document(self, **kwargs):
+        self.documents_sent.append(kwargs)
+        return FakeMessage(chat=self.chat)
 
 
 class FakeUser:
@@ -97,7 +104,11 @@ FILES = {
 class FakeBot:
     def __init__(self, files: dict | None = None) -> None:
         self.messages: list[tuple[int, str]] = []
+        self.copied: list[tuple[int, int]] = []
         self.files = files or {}
+
+    async def copy_message(self, chat_id, from_chat_id, message_id, **kwargs):
+        self.copied.append((int(chat_id), int(message_id)))
 
     async def get_file(self, file_id):
         if file_id not in self.files:
@@ -430,6 +441,130 @@ class FlowTests(unittest.TestCase):
         self.run_async(chat.handle_photo(FakeUpdate(self.other, message), self.context))
         self.assertIn("مقفولة", message.replies[-1][0])
         self.assertEqual(len(self.gemini.calls), 0)
+
+    # ------------------------------------------------------------ phase 3
+    def test_broadcast_previews_then_sends(self) -> None:
+        self.svc.users.register(self.other)
+        self.run_async(owner.broadcast_start(FakeUpdate(self.user, FakeMessage("/broadcast")), self.context))
+        self.assertEqual(self.context.user_data.get("pending"), "broadcast")
+
+        draft = FakeMessage("إعلان مهم")
+        self.run_async(chat.handle_text(FakeUpdate(self.user, draft), self.context))
+        self.assertIn("معاينة", draft.replies[-1][0])
+
+        query = FakeQuery("owner:bc:send", FakeMessage())
+        self.run_async(menu.route(FakeUpdate(self.user, query=query), self.context))
+        self.assertEqual(self.context.bot.copied, [(777, 11)])
+        self.assertIn("خلصت", query.edited[0])
+
+    def test_broadcast_cancel_sends_nothing(self) -> None:
+        self.svc.users.register(self.other)
+        self.run_async(owner.broadcast_start(FakeUpdate(self.user, FakeMessage("/broadcast")), self.context))
+        self.run_async(chat.handle_text(FakeUpdate(self.user, FakeMessage("نص")), self.context))
+        self.run_async(
+            menu.route(FakeUpdate(self.user, query=FakeQuery("owner:bc:cancel", FakeMessage())), self.context)
+        )
+        self.assertEqual(self.context.bot.copied, [])
+
+    def test_backup_creates_a_file_and_sends_it(self) -> None:
+        self.svc.users.register(self.other)
+        message = FakeMessage("/backup")
+        self.run_async(owner.backup(FakeUpdate(self.user, message), self.context))
+        self.assertTrue(message.documents_sent)
+        path = Path(message.documents_sent[0]["document"])
+        self.assertTrue(path.exists())
+        self.assertTrue(Database.is_valid_backup(path))
+
+    def test_restore_needs_confirmation_and_keeps_a_safety_copy(self) -> None:
+        from app.db import Database as DB
+
+        backup = DB(Path(self.tmp.name) / "backup-src.db")
+        backup.upsert_user(999, "restored", "Restored")
+        backup.create_conversation(999, "قديمة")
+        backup.close()
+        FILES["backup-db"] = (Path(self.tmp.name) / "backup-src.db").read_bytes()
+
+        self.run_async(owner.restore_start(FakeUpdate(self.user, FakeMessage("/restore")), self.context))
+        document = type(
+            "D",
+            (),
+            {"file_id": "backup-db", "mime_type": "application/octet-stream", "file_name": "b.db"},
+        )()
+        message = FakeMessage(document=document)
+        self.run_async(chat.handle_document(FakeUpdate(self.user, message), self.context))
+        self.assertIn("تأكيد", message.replies[-1][0])
+        self.assertIsNone(self.db.get_user(999))
+
+        query = FakeQuery("owner:yes", FakeMessage())
+        self.run_async(menu.route(FakeUpdate(self.user, query=query), self.context))
+        self.assertIsNotNone(self.db.get_user(999))
+        self.assertTrue(list((Path(self.tmp.name) / "backups").glob("bot-*.db")))
+
+    def test_restore_rejects_a_bad_file(self) -> None:
+        FILES["bad-db"] = b"not a database"
+        self.run_async(owner.restore_start(FakeUpdate(self.user, FakeMessage("/restore")), self.context))
+        document = type(
+            "D", (), {"file_id": "bad-db", "mime_type": "application/octet-stream", "file_name": "x.db"}
+        )()
+        message = FakeMessage(document=document)
+        self.run_async(chat.handle_document(FakeUpdate(self.user, message), self.context))
+        self.assertIn("مش نسخة صحيحة", message.replies[-1][0])
+        self.assertNotIn("confirm", self.context.user_data)
+
+    def test_restart_asks_first_and_cancel_does_nothing(self) -> None:
+        message = FakeMessage("/restart")
+        self.run_async(owner.restart_ask(FakeUpdate(self.user, message), self.context))
+        self.assertIn("متأكد", message.replies[-1][0])
+        self.assertEqual(self.context.user_data["confirm"]["action"], "restart")
+        self.run_async(
+            menu.route(FakeUpdate(self.user, query=FakeQuery("owner:no", FakeMessage())), self.context)
+        )
+        self.assertNotIn("confirm", self.context.user_data)
+
+    def test_ai_settings_buttons(self) -> None:
+        self.run_async(
+            menu.route(FakeUpdate(self.user, query=FakeQuery("owner:ai", FakeMessage())), self.context)
+        )
+        self.assertEqual(self.svc.settings.temperature(), 0.8)
+        self.run_async(
+            menu.route(
+                FakeUpdate(self.user, query=FakeQuery("owner:ai:temperature:+", FakeMessage())),
+                self.context,
+            )
+        )
+        self.assertAlmostEqual(self.svc.settings.temperature(), 0.9, places=2)
+        self.run_async(
+            menu.route(
+                FakeUpdate(self.user, query=FakeQuery("owner:ai:limit:-", FakeMessage())), self.context
+            )
+        )
+        self.assertEqual(self.svc.settings.daily_limit(), 50)
+        self.run_async(
+            menu.route(
+                FakeUpdate(self.user, query=FakeQuery("owner:ai:reset", FakeMessage())), self.context
+            )
+        )
+        self.assertEqual(self.svc.settings.daily_limit(), 60)
+        self.assertAlmostEqual(self.svc.settings.temperature(), 0.8, places=2)
+
+    def test_assistant_admins_are_read_only(self) -> None:
+        self.svc.users.register(self.other)
+        self.context.args = ["777"]
+        self.run_async(owner.add_admin(FakeUpdate(self.user, FakeMessage("/addadmin 777")), self.context))
+        self.assertTrue(self.svc.db.is_admin(777))
+
+        stats_message = FakeMessage("/stats")
+        self.run_async(owner.stats(FakeUpdate(self.other, stats_message), self.context))
+        self.assertIn("لوحة التحكم", stats_message.replies[-1][0])
+
+        ban_message = FakeMessage("/ban 1")
+        self.run_async(owner.ban(FakeUpdate(self.other, ban_message), self.context))
+        self.assertIn("للمالك", ban_message.replies[-1][0])
+
+        self.run_async(
+            owner.remove_admin(FakeUpdate(self.user, FakeMessage("/removeadmin 777")), self.context)
+        )
+        self.assertFalse(self.svc.db.is_admin(777))
 
     def test_delete_my_data(self) -> None:
         self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("سؤال")), self.context))

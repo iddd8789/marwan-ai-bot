@@ -21,6 +21,7 @@ from ..texts import t
 from ..ui import escape_html, reply_html
 from .guards import guarded, services
 from .history import search_history
+from .owner import capture_broadcast, capture_restore
 
 logger = logging.getLogger(__name__)
 
@@ -152,8 +153,15 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE, user: 
     if not text:
         return
 
-    if context.user_data.pop("pending", None) == "search":
+    pending = context.user_data.pop("pending", None)
+    if pending == "search":
         await search_history(update, context, user, text)
+        return
+    if pending == "broadcast":
+        await capture_broadcast(update, context, user)
+        return
+    if pending == "restore":
+        await capture_restore(update, context, user)
         return
 
     svc = services(context)
@@ -264,6 +272,13 @@ async def _handle_media(
     lang = str(user.get("language") or "ar")
     message = update.effective_message
     if message is None:
+        return
+    pending = context.user_data.pop("pending", None)
+    if pending == "broadcast":
+        await capture_broadcast(update, context, user)
+        return
+    if pending == "restore":
+        await capture_restore(update, context, user)
         return
     if not svc.settings.feature_enabled(feature):
         await reply_html(update, t("feature_disabled", lang))

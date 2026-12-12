@@ -178,8 +178,40 @@ async def _act(update: Update, context: ContextTypes.DEFAULT_TYPE, action: str) 
 
 
 async def _owner(update: Update, context: ContextTypes.DEFAULT_TYPE, action: str) -> None:
-    if action in ("", "home"):
+    parts = action.split(":")
+    head = parts[0] if parts else ""
+    if head in ("", "home"):
         await owner.panel(update, context)
+    elif action == "yes":
+        await owner.confirm_yes(update, context)
+    elif action == "no":
+        await owner.confirm_no(update, context)
+    elif head == "bc":
+        sub = parts[1] if len(parts) > 1 else ""
+        if sub == "start":
+            await owner.broadcast_start(update, context)
+        elif sub == "send":
+            await owner.broadcast_send(update, context)
+        elif sub == "cancel":
+            await owner.broadcast_cancel(update, context)
+        elif sub == "stop":
+            await owner.broadcast_stop(update, context)
+        else:
+            await owner.broadcast_start(update, context)
+    elif action == "backup":
+        await owner.backup(update, context)
+    elif action == "restore":
+        await owner.restore_start(update, context)
+    elif action == "restart":
+        await owner.restart_ask(update, context)
+    elif action == "ai":
+        await owner.ai_panel(update, context)
+    elif head == "ai":
+        await owner.ai_adjust(update, context)
+    elif action == "admins":
+        await owner.admins_list(update, context)
+    elif action == "adminlog":
+        await owner.adminlog(update, context)
     elif action == "stats":
         await owner.stats(update, context)
     elif action == "users":

@@ -85,6 +85,13 @@ CREATE TABLE IF NOT EXISTS admin_log (
     created_at TEXT    NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS admins (
+    user_id    INTEGER PRIMARY KEY,
+    level      TEXT    NOT NULL DEFAULT 'limited',
+    added_by   INTEGER,
+    created_at TEXT    NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS error_log (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER,
@@ -451,6 +458,88 @@ class Database:
             "files": self.get_counter("files_received"),
             "images": self.get_counter("images_received"),
         }
+
+    # ----------------------------------------------------------------- admins
+    def add_admin(self, user_id: int, added_by: int | None = None, level: str = "limited") -> None:
+        self._write(
+            "INSERT INTO admins (user_id, level, added_by, created_at) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT(user_id) DO UPDATE SET level = excluded.level",
+            (user_id, level, added_by, self.now()),
+        )
+
+    def remove_admin(self, user_id: int) -> None:
+        self._write("DELETE FROM admins WHERE user_id = ?", (user_id,))
+
+    def list_admins(self) -> list[sqlite3.Row]:
+        return self._fetchall("SELECT * FROM admins ORDER BY created_at")
+
+    def is_admin(self, user_id: int) -> bool:
+        return self._fetchone("SELECT 1 FROM admins WHERE user_id = ?", (user_id,)) is not None
+
+    # ---------------------------------------------------------------- broadcast
+    def list_user_ids(self, include_blocked: bool = False) -> list[int]:
+        if include_blocked:
+            rows = self._fetchall("SELECT user_id FROM users ORDER BY user_id")
+        else:
+            rows = self._fetchall("SELECT user_id FROM users WHERE is_blocked = 0 ORDER BY user_id")
+        return [int(row["user_id"]) for row in rows]
+
+    # ----------------------------------------------------- backup and restore
+    def backup_to(self, directory: str | Path) -> Path:
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(self._tz).strftime("%Y%m%d-%H%M%S")
+        target = directory / f"bot-{stamp}.db"
+        destination = sqlite3.connect(str(target))
+        try:
+            with self._lock:
+                self._conn.backup(destination)
+        finally:
+            destination.close()
+        return target
+
+    def restore_from(self, path: str | Path) -> None:
+        source = sqlite3.connect(str(path))
+        try:
+            with self._lock:
+                source.backup(self._conn)
+        finally:
+            source.close()
+
+    def integrity_check(self) -> str:
+        row = self._fetchone("PRAGMA integrity_check")
+        return str(row[0]) if row is not None else "unknown"
+
+    @staticmethod
+    def count_in_backup(path: str | Path) -> tuple[int, int]:
+        """(users, conversations) inside a backup file, for the restore preview."""
+        try:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                users = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+                chats = int(conn.execute("SELECT COUNT(*) FROM conversations").fetchone()[0])
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            return 0, 0
+        return users, chats
+
+    @staticmethod
+    def is_valid_backup(path: str | Path) -> bool:
+        try:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                names = {
+                    str(row[0])
+                    for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            return False
+        return {"users", "messages", "conversations"}.issubset(names)
 
     def health_check(self) -> bool:
         try:

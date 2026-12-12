@@ -19,7 +19,11 @@ from app.db import Database
 from app.handlers import register_all
 from app.handlers.menu import PATTERN
 from app.keyboards import (
+    ai_panel_kb,
+    broadcast_kb,
+    broadcast_progress_kb,
     chat_actions,
+    confirm_kb,
     features_menu,
     history_menu,
     language_menu,
@@ -378,6 +382,11 @@ class KeyboardTests(unittest.TestCase):
             owner_menu("ar"),
             model_menu("gemini-4-hydrogen"),
             features_menu({"chat": True, "images": False}),
+            confirm_kb("ar"),
+            broadcast_kb("ar"),
+            broadcast_progress_kb("ar"),
+            ai_panel_kb("ar"),
+            owner_menu("en"),
         ]
 
     def test_callback_data_is_routable(self) -> None:

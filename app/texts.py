@@ -156,6 +156,68 @@ TEXTS: dict[str, dict[str, str]] = {
         "whoami": "🆔 الـ ID بتاعك: <code>{user_id}</code>",
         "not_text": "ابعت رسالة نصية بس دلوقتي. الصور والملفات والفويس في المرحلة الجاية.",
         "saved": "✅ اتحفظ.",
+        "bc_prompt": (
+            "📢 <b>إذاعة</b>\n\nابعت الرسالة اللي عايز تبعتها لكل المستخدمين "
+            "(نص، صورة، فيديو، أو ملف).\nهتشوف معاينة وتأكيد قبل الإرسال.\n\n/cancel للإلغاء."
+        ),
+        "bc_preview": (
+            "📢 <b>معاينة الإذاعة</b>\n\nالرسالة اللي فوق دي هي اللي هتتبعت.\n"
+            "هتوصل لـ <b>{count}</b> مستخدم (المحظورين مستثنيين).\n\nتأكد؟"
+        ),
+        "bc_sending": "📢 جاري الإرسال... {done}/{total}",
+        "bc_done": "✅ الإذاعة خلصت.\n\nنجح: {sent}\nفشل: {failed}\nالإجمالي: {total}",
+        "bc_cancelled": "↩️ الإذاعة اتلغت، مفيش حاجة اتبعتت.",
+        "bc_stopped": "⏹ الإذاعة اتوقفت.\n\nنجح: {sent}\nفشل: {failed}",
+        "bc_no_draft": "📢 مفيش رسالة جاهزة. استخدم /broadcast الأول.",
+        "backup_done": "💾 النسخة الاحتياطية جاهزة ({size}).",
+        "backup_failed": "⚠️ النسخ الاحتياطي فشل: {error}",
+        "restore_prompt": (
+            "♻️ <b>استعادة نسخة احتياطية</b>\n\nابعت ملف قاعدة البيانات (bot-....db).\n"
+            "هفحصه الأول، وبعدها هطلب منك تأكيد. مش هيتمسح أي حاجة قبل التأكيد.\n\n/cancel للإلغاء."
+        ),
+        "restore_invalid": "❌ الملف ده مش نسخة صحيحة من قاعدة بيانات البوت. جرّب ملف تاني أو /cancel.",
+        "restore_confirm": (
+            "♻️ <b>تأكيد الاستعادة</b>\n\nالملف سليم وفيه {users} مستخدم و{chats} محادثة.\n"
+            "قبل الاستعادة هعمل نسخة أمان من قاعدة البيانات الحالية.\n\nمتأكد؟"
+        ),
+        "restore_done": (
+            "✅ الاستعادة تمت.\nنسخة الأمان: {backup}\n\n"
+            "افتح /restart عشان البوت يشتغل على البيانات الجديدة من الأول."
+        ),
+        "restore_failed": "⚠️ الاستعادة فشلت: {error}\nقاعدة البيانات القديمة زي ما هي.",
+        "restart_confirm": "♻️ إعادة تشغيل البوت هتقطع أي رد شغال دلوقتي. متأكد؟",
+        "restarting": "♻️ بجرب أعيد التشغيل...",
+        "confirm_yes": "✅ أيوه، نفذ",
+        "confirm_no": "↩️ لا، إلغاء",
+        "cancelled": "↩️ اتلغى.",
+        "ai_panel": (
+            "🧩 <b>إعدادات الذكاء الاصطناعي</b>\n\n"
+            "🎛 درجة الإبداع: <code>{temperature}</code>\n"
+            "🧠 سياق المحادثة: <code>{context}</code> رسالة\n"
+            "📊 حد الطلبات اليومي: <code>{limit}</code>\n"
+            "🔤 الموديل: <code>{model}</code>"
+        ),
+        "ai_reset_done": "✅ إعدادات الذكاء الاصطناعي رجعت للافتراضي.",
+        "ai_test_ok": "✅ اتصال Gemini شغال: {detail}",
+        "ai_test_fail": "❌ اتصال Gemini فشل: {detail}",
+        "admins_title": "👥 <b>المشرفين المساعدين</b>\n\n{rows}",
+        "admins_empty": "👥 مفيش مشرفين مساعدين. ضيف واحد بـ /addadmin <ID>.",
+        "admin_added": "✅ المستخدم {user_id} بقى مشرف مساعد (قراءة فقط: إحصائيات ومستخدمين وأخطاء).",
+        "admin_removed": "🗑 المستخدم {user_id} اتشال من المشرفين.",
+        "admin_is_owner": "👑 ده المالك نفسه، مش محتاج صلاحية.",
+        "adminlog_title": "🧾 <b>آخر عمليات الإدارة</b>\n\n{rows}",
+        "adminlog_empty": "🧾 مفيش عمليات إدارة مسجلة.",
+        "helpadmin": (
+            "👑 <b>أوامر الإدارة</b>\n\n"
+            "/admin لوحة التحكم\n/stats إحصائيات\n/users المستخدمين\n/user &lt;ID&gt; بيانات مستخدم\n"
+            "/ban &lt;ID&gt و /unban &lt;ID&gt\n/broadcast إذاعة بمعاينة وتأكيد\n"
+            "/maintenance و /unmaintenance\n/restart إعادة تشغيل (بتأكيد)\n"
+            "/backup نسخة احتياطية\n/restore استعادة نسخة (بتأكيد)\n"
+            "/model و /setmodel\n/aisettings إعدادات الذكاء الاصطناعي\n"
+            "/features تشغيل وإيقاف المميزات\n/logs الأخطاء\n/adminlog عمليات الإدارة\n"
+            "/admins و /addadmin و /removeadmin"
+        ),
+
         "media_hint_photo": "🖼 ابعت الصورة، ولو عايز اسأل عليها اكتب سؤالك في نفس الرسالة (caption).\n\nأقدر أقرا اللي فيها وأشرحها وأرد على أسئلتك عنها.",
         "media_hint_file": "📄 ابعت ملف PDF أو Word أو TXT، واكتب سؤالك معاه لو عايز.\n\nهقراه وألخصه وأرد على أي سؤال فيه. أقصى حجم 15 ميجا.",
         "media_hint_voice": "🎙 ابعت رسالة صوتية وأنا أسمعها وأرد.\n\nهكتبلك ملخص سريع لكلامك وبعدها الرد.",
@@ -310,6 +372,68 @@ TEXTS: dict[str, dict[str, str]] = {
         "whoami": "🆔 Your ID: <code>{user_id}</code>",
         "not_text": "Send text for now. Images, files and voice arrive in the next phase.",
         "saved": "✅ Saved.",
+        "bc_prompt": (
+            "📢 <b>Broadcast</b>\n\nSend the message you want every user to get "
+            "(text, photo, video or file).\nYou'll see a preview and confirm before it goes out.\n\n/cancel to stop."
+        ),
+        "bc_preview": (
+            "📢 <b>Broadcast preview</b>\n\nThe message above is what will be sent.\n"
+            "It reaches <b>{count}</b> users (blocked users excluded).\n\nConfirm?"
+        ),
+        "bc_sending": "📢 Sending... {done}/{total}",
+        "bc_done": "✅ Broadcast finished.\n\nSent: {sent}\nFailed: {failed}\nTotal: {total}",
+        "bc_cancelled": "↩️ Broadcast cancelled, nothing was sent.",
+        "bc_stopped": "⏹ Broadcast stopped.\n\nSent: {sent}\nFailed: {failed}",
+        "bc_no_draft": "📢 No message ready. Start with /broadcast.",
+        "backup_done": "💾 Backup ready ({size}).",
+        "backup_failed": "⚠️ Backup failed: {error}",
+        "restore_prompt": (
+            "♻️ <b>Restore a backup</b>\n\nSend the database file (bot-....db).\n"
+            "I'll check it first, then ask you to confirm. Nothing is deleted before you confirm.\n\n/cancel to stop."
+        ),
+        "restore_invalid": "❌ That file isn't a valid bot database. Send another one or /cancel.",
+        "restore_confirm": (
+            "♻️ <b>Confirm restore</b>\n\nThe file is valid: {users} users and {chats} chats.\n"
+            "I'll take a safety backup of the current database first.\n\nSure?"
+        ),
+        "restore_done": (
+            "✅ Restore done.\nSafety backup: {backup}\n\n"
+            "Run /restart so the bot starts fresh on the new data."
+        ),
+        "restore_failed": "⚠️ Restore failed: {error}\nThe old database is untouched.",
+        "restart_confirm": "♻️ Restarting drops any reply in flight. Sure?",
+        "restarting": "♻️ Restarting...",
+        "confirm_yes": "✅ Yes, do it",
+        "confirm_no": "↩️ No, cancel",
+        "cancelled": "↩️ Cancelled.",
+        "ai_panel": (
+            "🧩 <b>AI settings</b>\n\n"
+            "🎛 Temperature: <code>{temperature}</code>\n"
+            "🧠 Context: <code>{context}</code> messages\n"
+            "📊 Daily limit: <code>{limit}</code>\n"
+            "🔤 Model: <code>{model}</code>"
+        ),
+        "ai_reset_done": "✅ AI settings back to defaults.",
+        "ai_test_ok": "✅ Gemini reachable: {detail}",
+        "ai_test_fail": "❌ Gemini failed: {detail}",
+        "admins_title": "👥 <b>Assistant admins</b>\n\n{rows}",
+        "admins_empty": "👥 No assistant admins yet. Add one with /addadmin <ID>.",
+        "admin_added": "✅ User {user_id} is now an assistant admin (read-only: stats, users, errors).",
+        "admin_removed": "🗑 User {user_id} removed from admins.",
+        "admin_is_owner": "👑 That's the owner, no grant needed.",
+        "adminlog_title": "🧾 <b>Recent admin actions</b>\n\n{rows}",
+        "adminlog_empty": "🧾 No admin actions logged.",
+        "helpadmin": (
+            "👑 <b>Admin commands</b>\n\n"
+            "/admin panel\n/stats stats\n/users users\n/user &lt;ID&gt; user details\n"
+            "/ban &lt;ID&gt and /unban &lt;ID&gt\n/broadcast broadcast with preview and confirm\n"
+            "/maintenance and /unmaintenance\n/restart restart (confirmed)\n"
+            "/backup backup\n/restore restore (confirmed)\n"
+            "/model and /setmodel\n/aisettings AI settings\n"
+            "/features feature switches\n/logs errors\n/adminlog admin actions\n"
+            "/admins, /addadmin, /removeadmin"
+        ),
+
         "media_hint_photo": "🖼 Send a photo, and add your question as the caption if you have one.\n\nI can read what is in it, explain it and answer questions about it.",
         "media_hint_file": "📄 Send a PDF, Word or TXT file, with your question if you like.\n\nI'll read it, summarise it and answer questions about it. Max 15MB.",
         "media_hint_voice": "🎙 Send a voice message and I'll listen and answer.\n\nI'll open with a quick summary of what you said.",

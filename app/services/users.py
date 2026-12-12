@@ -34,6 +34,14 @@ class Users:
             return False
         return int(user_id) == int(self.config.owner_id)
 
+    def is_admin(self, user_id: int | None) -> bool:
+        """The owner, or an assistant admin the owner added."""
+        if user_id is None:
+            return False
+        if self.is_owner(user_id):
+            return True
+        return self.db.is_admin(int(user_id))
+
     def can_send_request(self, user_id: int) -> tuple[bool, int, int]:
         """Returns (allowed, used_today, limit). The owner is never limited."""
         limit = self.settings.daily_limit()

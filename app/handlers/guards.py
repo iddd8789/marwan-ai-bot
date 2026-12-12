@@ -71,6 +71,25 @@ def guarded(feature: str | None = None) -> Callable:
     return decorator
 
 
+def admin_required(func: Callable[..., Coroutine[Any, Any, Any]]) -> Callable[..., Coroutine[Any, Any, Any]]:
+    """Owner or an assistant admin: read-only parts of the panel."""
+
+    @functools.wraps(func)
+    async def wrapper(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        user, allowed = await prepare(update, context)
+        if not allowed:
+            return None
+        svc = services(context)
+        lang = str(user.get("language") or "ar")
+        if not svc.users.is_admin(update.effective_user.id):
+            await notice(update, t("owner_only", lang))
+            return None
+        context.user_data["user"] = user
+        return await func(update, context, user)
+
+    return wrapper
+
+
 def owner_only(func: Callable[..., Coroutine[Any, Any, Any]]) -> Callable[..., Coroutine[Any, Any, Any]]:
     @functools.wraps(func)
     async def wrapper(update: Update, context: ContextTypes.DEFAULT_TYPE):
