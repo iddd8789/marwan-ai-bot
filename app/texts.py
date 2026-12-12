@@ -29,6 +29,7 @@ TEXTS: dict[str, dict[str, str]] = {
             "🔄 إعادة توليد • ➡️ إكمال • ✂️ اختصار • 🔬 شرح • 📋 نسخ • ⭐ حفظ"
         ),
         "menu_title": "🏠 <b>القائمة الرئيسية</b>\n\nاختار من تحت:",
+        "chat_hint": "💬 ابعت رسالتك على طول وأنا أرد.\n\nتحت كل رد هتلاقي أزرار: إعادة توليد، إكمال، اختصار، شرح، نسخ، حفظ.",
         "choose": "اختار من تحت:",
         "back": "🔙 رجوع",
         "main_menu": "🏠 القائمة",
@@ -181,6 +182,7 @@ TEXTS: dict[str, dict[str, str]] = {
             "🔄 Regenerate • ➡️ Continue • ✂️ Shorten • 🔬 Explain • 📋 Copy • ⭐ Save"
         ),
         "menu_title": "🏠 <b>Main menu</b>\n\nPick one:",
+        "chat_hint": "💬 Just send your message and I'll answer.\n\nUnder every reply you get buttons: regenerate, continue, shorten, explain, copy, save.",
         "choose": "Pick one:",
         "back": "🔙 Back",
         "main_menu": "🏠 Menu",

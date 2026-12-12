@@ -52,7 +52,14 @@ def _alert_owner(context: ContextTypes.DEFAULT_TYPE, key: str, text: str) -> Non
     if now - float(seen.get(key, 0)) < 3600:
         return
     seen[key] = now
-    asyncio.create_task(context.bot.send_message(svc.config.owner_id, text[:900]))
+
+    async def _send() -> None:
+        try:
+            await context.bot.send_message(svc.config.owner_id, text[:900])
+        except Exception:
+            logger.debug("owner alert failed", exc_info=True)
+
+    asyncio.create_task(_send())
 
 
 async def _report_ai_error(

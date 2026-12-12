@@ -301,6 +301,28 @@ class FlowTests(unittest.TestCase):
         self.run_async(chat.handle_text(FakeUpdate(self.other, message), self.context))
         self.assertIn("مقفولة", message.replies[-1][0])
 
+    def test_every_callback_runs_without_error(self) -> None:
+        """Every button in the bot is routed through its handler at least once."""
+        self.run_async(chat.handle_text(FakeUpdate(self.user, FakeMessage("سؤال للاختبار")), self.context))
+        callbacks = [
+            "menu:main", "menu:chat", "menu:help", "menu:about", "menu:settings",
+            "menu:persona", "persona:set:friend", "menu:style", "style:set:formal",
+            "menu:length", "length:set:short", "menu:lang", "lang:set:ar",
+            "menu:history", "hist:new", "hist:search", "menu:fav", "fav:show:1",
+            "act:regen", "act:cont", "act:short", "act:explain", "act:copy",
+            "act:share", "act:fav", "fav:del:1",
+            "lock:images", "lock:files", "lock:voice", "lock:image_gen", "lock:google_search",
+            "owner:home", "owner:stats", "owner:users", "owner:model",
+            "owner:model:gemini-3.8-flash", "owner:features", "owner:feat:translate",
+            "owner:logs", "owner:maintenance", "owner:maintenance",
+            "mem:toggle", "mem:toggle", "menu:clear",
+        ]
+        for data in callbacks:
+            query = FakeQuery(data, FakeMessage())
+            with self.subTest(callback=data):
+                self.run_async(menu.route(FakeUpdate(self.user, query=query), self.context))
+        self.assertTrue(self.svc.db.health_check())
+
     def test_delete_my_data(self) -> None:
         self.run_async(chat.handle_text(FakeUpdate(self.other, FakeMessage("سؤال")), self.context))
         self.run_async(menu.route(FakeUpdate(self.other, query=FakeQuery("menu:deldata", FakeMessage())), self.context))

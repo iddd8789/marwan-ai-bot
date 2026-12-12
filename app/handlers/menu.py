@@ -59,7 +59,7 @@ async def show_chat_hint(update: Update, context: ContextTypes.DEFAULT_TYPE, use
     svc = services(context)
     lang = str(user.get("language") or "ar")
     await edit_html(
-        update, t("menu_title", lang), main_menu(lang, svc.users.is_owner(int(user["user_id"])))
+        update, t("chat_hint", lang), main_menu(lang, svc.users.is_owner(int(user["user_id"])))
     )
 
 
