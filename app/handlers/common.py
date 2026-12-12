@@ -34,14 +34,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 @guarded()
 async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
     lang = str(user.get("language") or "ar")
-    svc = services(context)
-    await reply_html(update, t("menu_title", lang), main_menu(lang, svc.users.is_owner(user["user_id"])))
+    await reply_html(update, t("commands_list", lang))
 
 
 @guarded()
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
     lang = str(user.get("language") or "ar")
-    await reply_html(update, t("help", lang), main_menu(lang))
+    await reply_html(update, t("help", lang))
 
 
 @guarded()

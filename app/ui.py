@@ -21,6 +21,9 @@ _LINK_RE = re.compile(r"\[([^\]\n]+)\]\((https?://[^\s)]+)\)")
 _HEADING_RE = re.compile(r"(?m)^#{1,6}\s*(.+)$")
 _BULLET_RE = re.compile(r"(?m)^\s*[*-]\s+")
 _TAG_RE = re.compile(r"</?(?:b|i|u|s|code|pre|a)(?:\s[^>]*)?>")
+_ALLOWED_TAG_RE = re.compile(
+    r"</?(?:b|i|u|s|code|pre)>|<a href=\"https?://[^\"\s]*\">|</a>"
+)
 
 
 def escape_html(text: str) -> str:
@@ -41,7 +44,11 @@ def _balanced(html: str) -> bool:
 
 
 def to_telegram_html(text: str) -> str:
-    """Convert light Markdown from the model into the HTML Telegram accepts."""
+    """Convert light Markdown and our own HTML tags into what Telegram accepts.
+
+    Our texts already contain <b>/<code> tags; they are stashed before escaping so
+    they survive, while any other angle brackets (including user text) are escaped.
+    """
     raw = (text or "").replace("\r\n", "\n")
     stash: list[str] = []
 
@@ -49,6 +56,7 @@ def to_telegram_html(text: str) -> str:
         stash.append(html)
         return f"\x01{len(stash) - 1}\x02"
 
+    raw = _ALLOWED_TAG_RE.sub(lambda m: keep(m.group(0)), raw)
     raw = _FENCE_RE.sub(
         lambda m: keep("<pre>" + escape_html(m.group(2).strip("\n")) + "</pre>"), raw
     )
@@ -67,7 +75,8 @@ def to_telegram_html(text: str) -> str:
     for index, html in enumerate(stash):
         raw = raw.replace(f"\x01{index}\x02", html)
 
-    return raw if _balanced(raw) else escape_html(strip_tags(raw))
+    # `raw` is already escaped; dropping tags must not escape it a second time.
+    return raw if _balanced(raw) else strip_tags(raw)
 
 
 def split_text(text: str, limit: int = MAX_LEN) -> list[str]:

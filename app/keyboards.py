@@ -100,38 +100,30 @@ def _grid(items: list[InlineKeyboardButton], per_row: int = 2) -> list[list[Inli
 
 
 def main_menu(lang: str = "ar", is_owner: bool = False) -> InlineKeyboardMarkup:
+    """Sent once, with /start. Everything else stays plain text."""
     rows = [
-        [_btn(m("chat", lang), "menu:chat"), _btn(m("new", lang), "hist:new")],
-        [_btn(m("history", lang), "menu:history"), _btn(m("fav", lang), "menu:fav")],
-        [_btn(m("persona", lang), "menu:persona"), _btn(m("settings", lang), "menu:settings")],
-        [_btn(m("language", lang), "menu:lang")],
+        [_btn(m("new", lang), "hist:new"), _btn(m("history", lang), "menu:history")],
+        [_btn(m("settings", lang), "menu:settings"), _btn(m("fav", lang), "menu:fav")],
+        [
+            _btn(f"{FEATURES['images']['emoji']} {label(FEATURES['images'], lang)}", "hint:images"),
+            _btn(f"{FEATURES['files']['emoji']} {label(FEATURES['files'], lang)}", "hint:files"),
+        ],
+        [
+            _btn(f"{FEATURES['voice']['emoji']} {label(FEATURES['voice'], lang)}", "hint:voice"),
+            _btn(f"{PAID_ONLY['image_gen']['emoji']} {label(PAID_ONLY['image_gen'], lang)}", "lock:image_gen"),
+        ],
+        [
+            _btn(
+                f"{PAID_ONLY['google_search']['emoji']} {label(PAID_ONLY['google_search'], lang)}",
+                "lock:google_search",
+            ),
+            _btn(m("help", lang), "menu:help"),
+        ],
+        [_btn(m("about", lang), "menu:about")],
     ]
-    locked = [
-        _btn(f"{FEATURES['images']['emoji']} {label(FEATURES['images'], lang)}", "hint:images"),
-        _btn(f"{FEATURES['files']['emoji']} {label(FEATURES['files'], lang)}", "hint:files"),
-        _btn(f"{FEATURES['voice']['emoji']} {label(FEATURES['voice'], lang)}", "hint:voice"),
-        _btn(f"{PAID_ONLY['image_gen']['emoji']} {label(PAID_ONLY['image_gen'], lang)}", "lock:image_gen"),
-        _btn(
-            f"{PAID_ONLY['google_search']['emoji']} {label(PAID_ONLY['google_search'], lang)}",
-            "lock:google_search",
-        ),
-    ]
-    rows.extend(_grid(locked, 2))
-    rows.append([_btn(m("help", lang), "menu:help"), _btn(m("about", lang), "menu:about")])
     if is_owner:
         rows.append([_btn(m("owner", lang), "owner:home")])
     return InlineKeyboardMarkup(rows)
-
-
-def chat_actions(lang: str = "ar") -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        [
-            [_btn(m("regen", lang), "act:regen"), _btn(m("cont", lang), "act:cont")],
-            [_btn(m("short", lang), "act:short"), _btn(m("explain", lang), "act:explain")],
-            [_btn(m("copy", lang), "act:copy"), _btn(m("share", lang), "act:share")],
-            [_btn(m("save", lang), "act:fav"), _btn(m("new", lang), "hist:new")],
-        ]
-    )
 
 
 def _choice_menu(current: str, options: dict, prefix: str, lang: str) -> InlineKeyboardMarkup:

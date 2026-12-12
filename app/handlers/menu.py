@@ -6,7 +6,6 @@ from telegram import Update
 from telegram.ext import Application, CallbackQueryHandler, ContextTypes
 
 from ..constants import FEATURES, PAID_ONLY
-from ..keyboards import main_menu
 from ..texts import label, t
 from ..ui import edit_html
 from . import chat as chat_handlers
@@ -26,15 +25,13 @@ def _arg(update: Update) -> str:
 async def show_main(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
     svc = services(context)
     lang = str(user.get("language") or "ar")
-    await edit_html(
-        update, t("menu_title", lang), main_menu(lang, svc.users.is_owner(int(user["user_id"])))
-    )
+    await edit_html(update, t("commands_list", lang))
 
 
 @guarded()
 async def show_help(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
     lang = str(user.get("language") or "ar")
-    await edit_html(update, t("help", lang), main_menu(lang))
+    await edit_html(update, t("help", lang))
 
 
 @guarded()
@@ -50,7 +47,6 @@ async def show_about(update: Update, context: ContextTypes.DEFAULT_TYPE, user: d
             version=context.bot_data.get("version", "1.0.0"),
             model=svc.settings.model(),
         ),
-        main_menu(lang),
     )
 
 
@@ -58,9 +54,7 @@ async def show_about(update: Update, context: ContextTypes.DEFAULT_TYPE, user: d
 async def show_chat_hint(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -> None:
     svc = services(context)
     lang = str(user.get("language") or "ar")
-    await edit_html(
-        update, t("chat_hint", lang), main_menu(lang, svc.users.is_owner(int(user["user_id"])))
-    )
+    await edit_html(update, t("chat_hint", lang))
 
 
 @guarded()
@@ -71,7 +65,7 @@ async def hint(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict) -
     text_key = {"images": "media_hint_photo", "files": "media_hint_file", "voice": "media_hint_voice"}.get(
         key, "media_hint_photo"
     )
-    await edit_html(update, t(text_key, lang), main_menu(lang, svc.users.is_owner(int(user["user_id"]))))
+    await edit_html(update, t(text_key, lang))
 
 
 @guarded()
@@ -91,7 +85,7 @@ async def locked(update: Update, context: ContextTypes.DEFAULT_TYPE, user: dict)
         text = t("locked_phase2", lang, feature=label(FEATURES[key], lang))
     else:
         text = t("error_generic", lang)
-    await edit_html(update, text, main_menu(lang, svc.users.is_owner(int(user["user_id"]))))
+    await edit_html(update, text)
 
 
 async def _menu(update: Update, context: ContextTypes.DEFAULT_TYPE, action: str) -> None:

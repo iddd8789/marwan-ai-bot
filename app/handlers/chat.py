@@ -8,7 +8,7 @@ import time
 
 from telegram import Update
 from telegram.constants import ChatAction, ParseMode
-from telegram.ext import Application, ContextTypes, MessageHandler, filters
+from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
 from google.genai import types
 
@@ -16,7 +16,6 @@ from ..ai.gemini import AIError, AIKeyError, AIModelError, AIRateLimitError, AIS
 from ..ai.media import MediaError, document_payload, photo_payload, voice_payload
 from ..ai.prompt import ACTION_PROMPTS, build_system_prompt, conversation_title, to_contents
 from ..constants import LENGTHS
-from ..keyboards import chat_actions
 from ..texts import t
 from ..ui import escape_html, reply_html
 from .guards import guarded, services
@@ -143,7 +142,7 @@ async def answer(
     text = result.text
     if result.truncated:
         text = f"{text}\n\n{t('error_too_long', lang)}"
-    await reply_html(update, text, chat_actions(lang))
+    await reply_html(update, text)
 
 
 @guarded("chat")
@@ -326,6 +325,13 @@ async def not_supported(update: Update, context: ContextTypes.DEFAULT_TYPE, user
 
 
 def register(app: Application) -> None:
+    # The reply buttons are gone; these actions live as commands instead.
+    app.add_handler(CommandHandler("regen", regenerate))
+    app.add_handler(CommandHandler("continue", continue_answer))
+    app.add_handler(CommandHandler("shorten", shorten))
+    app.add_handler(CommandHandler("explain", explain))
+    app.add_handler(CommandHandler("copy", copy_answer))
+    app.add_handler(CommandHandler("save", save_answer))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
     app.add_handler(MessageHandler(filters.Document.ALL, handle_document))

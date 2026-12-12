@@ -22,13 +22,12 @@ from app.keyboards import (
     ai_panel_kb,
     broadcast_kb,
     broadcast_progress_kb,
-    chat_actions,
     confirm_kb,
+    main_menu,
     features_menu,
     history_menu,
     language_menu,
     length_menu,
-    main_menu,
     model_menu,
     owner_menu,
     persona_menu,
@@ -377,10 +376,6 @@ class KeyboardTests(unittest.TestCase):
         favs = [{"id": 1, "content": "نص"}]
         user = {"memory_enabled": 1, "persona": "default"}
         return [
-            main_menu("ar"),
-            main_menu("ar", True),
-            main_menu("en"),
-            chat_actions("ar"),
             persona_menu("default"),
             style_menu("normal"),
             length_menu("medium"),
@@ -390,6 +385,8 @@ class KeyboardTests(unittest.TestCase):
             owner_menu("ar"),
             model_menu("gemini-4-hydrogen"),
             features_menu({"chat": True, "images": False}),
+            main_menu("ar"),
+            main_menu("ar", True),
             confirm_kb("ar"),
             broadcast_kb("ar"),
             broadcast_progress_kb("ar"),
@@ -405,11 +402,13 @@ class KeyboardTests(unittest.TestCase):
                     self.assertLessEqual(len(data.encode()), 64, data)
                     self.assertRegex(data, PATTERN)
 
-    def test_owner_button_only_for_owner(self) -> None:
-        flat = [b.callback_data for row in main_menu("ar").inline_keyboard for b in row]
-        self.assertNotIn("owner:home", flat)
-        flat_owner = [b.callback_data for row in main_menu("ar", True).inline_keyboard for b in row]
-        self.assertIn("owner:home", flat_owner)
+    def test_settings_and_owner_menus_keep_their_buttons(self) -> None:
+        settings_flat = [
+            b.callback_data for row in settings_menu({"memory_enabled": 1}).inline_keyboard for b in row
+        ]
+        self.assertIn("mem:toggle", settings_flat)
+        owner_flat = [b.callback_data for row in owner_menu("ar").inline_keyboard for b in row]
+        self.assertIn("owner:stats", owner_flat)
 
 
 class TextTests(unittest.TestCase):
@@ -424,6 +423,18 @@ class TextTests(unittest.TestCase):
         out = to_telegram_html("```python\nprint('a < b')\n```")
         self.assertIn("<pre>", out)
         self.assertIn("&lt;", out)
+
+    def test_our_own_html_tags_survive(self) -> None:
+        out = to_telegram_html("<b>أهلاً Marwan في MARWAN AI</b>\n<code>123</code>")
+        self.assertIn("<b>أهلاً Marwan في MARWAN AI</b>", out)
+        self.assertIn("<code>123</code>", out)
+        self.assertNotIn("&lt;b&gt;", out)
+
+    def test_user_angle_brackets_are_escaped(self) -> None:
+        out = to_telegram_html("شوف <script>alert(1)</script> و <b>خبيث")
+        self.assertIn("&lt;script&gt;", out)
+        self.assertNotIn("<script>", out)
+        self.assertNotIn("<b>خبيث", out)
 
     def test_unbalanced_markup_falls_back(self) -> None:
         out = to_telegram_html("**نص مفتوح")

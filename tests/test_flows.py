@@ -205,7 +205,7 @@ class FlowTests(unittest.TestCase):
 
         self.assertEqual(len(self.gemini.calls), 1)
         self.assertEqual(message.replies[-1][0], "أهلاً، ده رد تجريبي")
-        self.assertIsNotNone(message.replies[-1][1].get("reply_markup"))
+        self.assertIsNone(message.replies[-1][1].get("reply_markup"))
 
         conv = self.svc.db.get_active_conversation(777)
         rows = self.svc.db.get_messages(int(conv["id"]), 10)
