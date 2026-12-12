@@ -8,11 +8,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
+import time
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from telegram import BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Update
-from telegram.error import InvalidToken
+from telegram.error import Conflict, InvalidToken
 from telegram.ext import Application
 
 from app import __version__
@@ -109,8 +110,15 @@ def start_health_server(port: int) -> None:
     logger.info("Health server on port %s", port)
 
 
-async def post_init(application: Application) -> None:
+async def _configure_bot(application: Application) -> None:
     """Public menu gets user commands only; the owner gets admin commands in their own chat."""
+    try:
+        await _apply_menus(application)
+    except Exception:
+        logger.warning("could not update the bot menus this time", exc_info=True)
+
+
+async def _apply_menus(application: Application) -> None:
     bot = application.bot
     user_commands = [BotCommand(name, desc) for name, desc in USER_COMMANDS]
     admin_commands = [BotCommand(name, desc) for name, desc in USER_COMMANDS + ADMIN_COMMANDS]
@@ -138,8 +146,11 @@ async def post_init(application: Application) -> None:
         except Exception:
             logger.info("owner menu not verifiable until the owner starts the bot")
 
-    me = await bot.get_me()
+
+async def post_init(application: Application) -> None:
+    me = await application.bot.get_me()
     logger.info("MARWAN AI is up as @%s", me.username)
+    application.create_task(_configure_bot(application))
 
     svc = application.bot_data["services"]
     owner = svc.config.owner_id
@@ -221,7 +232,19 @@ def main() -> int:
         start_health_server(config.port)
 
     try:
-        application.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
+        for attempt in range(1, 4):
+            try:
+                application.run_polling(
+                    allowed_updates=Update.ALL_TYPES, drop_pending_updates=True
+                )
+                break
+            except Conflict:
+                if attempt == 3:
+                    raise
+                logger.warning(
+                    "Another instance is still polling (attempt %s/3); retrying in 15s", attempt
+                )
+                time.sleep(15)
     except InvalidToken:
         print(
             "\n❌ تليجرام رفض التوكن. راجع BOT_TOKEN في .env (هاته تاني من @BotFather).\n"
