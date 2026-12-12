@@ -127,12 +127,6 @@ LENGTHS = {
 
 # Only free-tier text models. Image and search-grounded models are paid, so they are not listed.
 MODELS: dict[str, dict[str, str]] = {
-    "gemini-4-hydrogen": {
-        "label_ar": "Gemini 4 Hydrogen",
-        "label_en": "Gemini 4 Hydrogen",
-        "note_ar": "الأقوى في المجاني، سياق مليون توكن",
-        "note_en": "Strongest free model, 1M context",
-    },
     "gemini-3.8-flash": {
         "label_ar": "Gemini 3.8 Flash",
         "label_en": "Gemini 3.8 Flash",
@@ -142,14 +136,14 @@ MODELS: dict[str, dict[str, str]] = {
     "gemini-3.6-flash": {
         "label_ar": "Gemini 3.6 Flash",
         "label_en": "Gemini 3.6 Flash",
-        "note_ar": "متوازن",
-        "note_en": "Balanced",
+        "note_ar": "متوازن (أبطأ ~20 ثانية)",
+        "note_en": "Balanced (~20s)",
     },
     "gemini-3.5-flash-lite": {
         "label_ar": "Gemini 3.5 Flash-Lite",
         "label_en": "Gemini 3.5 Flash-Lite",
-        "note_ar": "الأسرع والأخف",
-        "note_en": "Fastest and lightest",
+        "note_ar": "الأسرع (أقل من ثانية) — الافتراضي",
+        "note_en": "Fastest (under a second) — default",
     },
 }
 

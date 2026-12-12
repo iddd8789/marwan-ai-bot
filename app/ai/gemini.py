@@ -59,7 +59,7 @@ class GeminiService:
         default_model: str,
         fallback_model: str = "",
         temperature: float = 0.8,
-        timeout_seconds: float = 120.0,
+        timeout_seconds: float = 45.0,
         client: object | None = None,
     ) -> None:
         self._client = client or genai.Client(
@@ -99,7 +99,22 @@ class GeminiService:
                             max_output_tokens=max_output_tokens,
                         ),
                     )
-                    return self._read_response(response, model_name)
+                    try:
+                        return self._read_response(response, model_name)
+                    except AIEmptyError:
+                        # Thinking models can spend the whole budget before writing a word.
+                        if max_output_tokens >= 4096:
+                            raise
+                        response = await self._client.aio.models.generate_content(
+                            model=model_name,
+                            contents=contents,
+                            config=types.GenerateContentConfig(
+                                system_instruction=system_instruction,
+                                temperature=self.temperature if temperature is None else temperature,
+                                max_output_tokens=4096,
+                            ),
+                        )
+                        return self._read_response(response, model_name)
                 except AIError:
                     # Safety blocks, key problems and model errors are final; never retried.
                     raise

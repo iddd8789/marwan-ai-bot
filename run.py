@@ -11,7 +11,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from telegram import BotCommand, Update
+from telegram import BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Update
 from telegram.error import InvalidToken
 from telegram.ext import Application
 
@@ -23,7 +23,7 @@ from app.handlers import register_all
 from app.services import build_services
 from app.services.durability import GistStore, restore_on_boot, run_backup
 
-COMMANDS = [
+USER_COMMANDS = [
     ("start", "بدء البوت"),
     ("menu", "القائمة الرئيسية"),
     ("new", "محادثة جديدة"),
@@ -34,6 +34,9 @@ COMMANDS = [
     ("language", "لغة البوت"),
     ("help", "مساعدة"),
     ("about", "عن البوت"),
+]
+
+ADMIN_COMMANDS = [
     ("admin", "لوحة التحكم (للمالك)"),
     ("stats", "إحصائيات (للمالك)"),
     ("users", "المستخدمين (للمالك)"),
@@ -57,6 +60,13 @@ COMMANDS = [
     ("adminlog", "سجل الإدارة (للمالك)"),
     ("helpadmin", "أوامر الإدارة (للمالك)"),
 ]
+
+DESCRIPTION = (
+    "MARWAN AI مساعد ذكاء اصطناعي على تليجرام مبني على Google Gemini: "
+    "محادثة، تحليل صور، قراءة ملفات PDF و Word، رسائل صوتية، ترجمة وكتابة وبرمجة. "
+    "ابعت رسالتك وأنا أرد."
+)
+SHORT_DESCRIPTION = "مساعد ذكي على Gemini: محادثة، صور، ملفات، فويس، ترجمة وكتابة."
 
 logger = logging.getLogger("marwan_ai")
 
@@ -94,8 +104,35 @@ def start_health_server(port: int) -> None:
 
 
 async def post_init(application: Application) -> None:
-    await application.bot.set_my_commands([BotCommand(name, desc) for name, desc in COMMANDS])
-    me = await application.bot.get_me()
+    """Public menu gets user commands only; the owner gets admin commands in their own chat."""
+    bot = application.bot
+    user_commands = [BotCommand(name, desc) for name, desc in USER_COMMANDS]
+    admin_commands = [BotCommand(name, desc) for name, desc in USER_COMMANDS + ADMIN_COMMANDS]
+
+    await bot.set_my_commands(user_commands, scope=BotCommandScopeDefault())
+    try:
+        await bot.set_my_description(DESCRIPTION)
+        await bot.set_my_short_description(SHORT_DESCRIPTION)
+    except Exception:
+        logger.warning("could not set the bot description", exc_info=True)
+
+    owner = application.bot_data["services"].config.owner_id
+    if owner:
+        try:
+            await bot.set_my_commands(admin_commands, scope=BotCommandScopeChat(chat_id=owner))
+        except Exception:
+            logger.warning("could not set the owner command menu yet (no chat with the owner)")
+
+    public = await bot.get_my_commands(scope=BotCommandScopeDefault())
+    logger.info("Public commands (%s): %s", len(public), " ".join(c.command for c in public))
+    if owner:
+        try:
+            private = await bot.get_my_commands(scope=BotCommandScopeChat(chat_id=owner))
+            logger.info("Owner commands (%s): %s", len(private), " ".join(c.command for c in private))
+        except Exception:
+            logger.info("owner menu not verifiable until the owner starts the bot")
+
+    me = await bot.get_me()
     logger.info("MARWAN AI is up as @%s", me.username)
 
     svc = application.bot_data["services"]
